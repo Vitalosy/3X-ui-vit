@@ -8,6 +8,7 @@
 
 ## Возможности
 
+* **Неинтерактивное обновление ОС при установке (`apt upgrade`):** по умолчанию (`[Y/n]`) обновляет пакеты Ubuntu/Debian перед установкой с `DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=a` и `--force-confold` (не зависает на интерактивных вопросах).
 * **Nginx SNI-маршрутизатор (TCP 443):** единый порт 443 с `ssl_preread`, разделяющий трафик между REALITY, панелью 3x-ui, подписками, XHTTP и сайтами-заглушками без двойного TLS.
 * **3x-ui + Xray-core (`MHSanaei/3x-ui`):** загрузка официального релиза с проверкой SHA-256, автоматическое создание inbound-ов **VLESS REALITY** (`xtls-rprx-vision`) и **VLESS XHTTP** с готовыми клиентскими ссылками и подпиской.
 * **Hysteria2 (UDP 443, `apernet/hysteria`):** официальный бинарник с проверкой SHA-256, TLS-сертификатом Let's Encrypt и маскировкой (`masquerade`) под локальный сайт-заглушку.
@@ -33,7 +34,7 @@ curl -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/instal
 curl -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh.sha256
 sha256sum -c install.sh.sha256
 chmod +x install.sh
-sudo VIT_REF=v2.0.0 ./install.sh
+sudo ./install.sh
 ```
 
 ### Из ветки `main`

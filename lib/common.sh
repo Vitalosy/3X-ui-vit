@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 
 VIT_REPO="Vitalosy/3X-ui-vit"
-VIT_VERSION="${VIT_VERSION:-v2.0.0}"
+VIT_VERSION="${VIT_VERSION:-v2.0.1}"
 VIT_HOME="/opt/vit-xui"
 VIT_STATE_FILE="${VIT_HOME}/state.json"
 VIT_CREDS_FILE="/root/vit-xui-credentials.txt"
@@ -131,8 +131,20 @@ download_verified() {
 }
 
 apt_install() {
-    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 \
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -o DPkg::Lock::Timeout=300 \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
         install -y --no-install-recommends "$@"
+}
+
+apt_upgrade_system() {
+    log_info "$(t 'Updating package lists and upgrading OS packages (non-interactive)...' \
+                  'Обновление списка пакетов и системы (в неинтерактивном режиме)...')"
+    apt-get -o DPkg::Lock::Timeout=300 update -qq
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a UCF_FORCE_CONFFOLD=1 \
+        apt-get -o DPkg::Lock::Timeout=300 \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        upgrade -y
+    log_ok "$(t 'OS packages upgraded.' 'Пакеты системы обновлены.')"
 }
 
 state_write() {

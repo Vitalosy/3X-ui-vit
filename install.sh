@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.0.0}"
+VIT_VERSION="${VIT_VERSION:-v2.0.1}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -105,6 +105,9 @@ run_full_install() {
     printf '%s: ' "$(t 'Email for Let'\''s Encrypt notices (optional, press Enter to skip)' 'Email для уведомлений Let'\''s Encrypt (необязательно, Enter чтобы пропустить)')"
     IFS= read -r ACME_EMAIL || true
 
+    ENABLE_OS_UPGRADE="n"
+    prompt_yn "$(t 'Upgrade OS packages before installation (apt upgrade)?' 'Обновить пакеты системы перед установкой (apt upgrade)?')" "y" && ENABLE_OS_UPGRADE="y"
+
     ENABLE_HYSTERIA2="n"
     prompt_yn "$(t 'Enable Hysteria2 (UDP 443)?' 'Включить Hysteria2 (UDP 443)?')" "y" && ENABLE_HYSTERIA2="y"
 
@@ -114,8 +117,12 @@ run_full_install() {
     ENABLE_SECURITY="n"
     prompt_yn "$(t 'Enable VPS Security (UFW + Fail2ban + weekly Monday 04:00 reboot)?' 'Включить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)?')" "y" && ENABLE_SECURITY="y"
 
+    if [[ "$ENABLE_OS_UPGRADE" == "y" ]]; then
+        apt_upgrade_system
+    else
+        apt-get -o DPkg::Lock::Timeout=300 update -qq
+    fi
     log_info "$(t 'Installing base system packages...' 'Установка базовых системных пакетов...')"
-    apt-get update -qq
     apt_install curl jq sqlite3 openssl ca-certificates gnupg nginx-full certbot ufw mtr-tiny python3 tar gzip
 
     # Allocate random loopback ports & secrets
