@@ -30,8 +30,8 @@
 ### Из релиза (с проверкой SHA-256)
 
 ```bash
-curl -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh
-curl -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh.sha256
+curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh
+curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh.sha256
 sha256sum -c install.sh.sha256
 chmod +x install.sh
 sudo ./install.sh
@@ -40,10 +40,36 @@ sudo ./install.sh
 ### Из ветки `main`
 
 ```bash
-curl -fLSO https://raw.githubusercontent.com/Vitalosy/3X-ui-vit/main/install.sh
+curl -4 -fLSO https://raw.githubusercontent.com/Vitalosy/3X-ui-vit/main/install.sh
 chmod +x install.sh
 sudo ./install.sh
 ```
+
+---
+
+## Пошаговый процесс установки (что отвечать)
+
+### Подготовка DNS (обязательно до запуска)
+Подготовьте **2 разных домена** (или 2 поддомена, например `panel.example.com` и `blog.example.com`), у обоих в DNS должна стоять **A-запись на IP вашего VPS**.
+* Если домены подключены через **Cloudflare** — отключите проксирование (**серое облако / DNS only**), иначе Let's Encrypt не выпустит сертификаты и VLESS REALITY не заработает.
+* Если на VPS тормозит DNS или сломан IPv6, перед скачиванием используйте флаг `curl -4` и при необходимости пропишите быстрые DNS:
+  ```bash
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf
+  ```
+
+### Ответы на вопросы установщика
+1. **`Language / Язык: [1] Русский [2] English :`** → введите **`1`** (Русский).
+2. **Главное меню:** → введите **`1`** (*Полная установка*).
+3. **`Домен панели (A-запись -> этот VPS):`** → первый домен (без `https://`, например `panel.example.com`). На нём работают панель 3x-ui, подписка, VLESS XHTTP и сайт-заглушка *Kestrel Cloud*.
+4. **`Домен REALITY / Hysteria2 (другой домен -> этот VPS):`** → второй, отличный от первого домен (например `blog.example.com`). На нём работают VLESS REALITY, Hysteria2 и сайт-заглушка *Alder & Foundry*.
+5. **`Email для уведомлений Let's Encrypt:`** → нажмите **`Enter`** (пропустить) или введите свой email.
+6. **`Обновить пакеты системы перед установкой (apt upgrade)? [Y/n]:`** → **`Enter`** (да, неинтерактивное обновление системы).
+7. **`Включить Hysteria2 (UDP 443)? [Y/n]:`** → **`Enter`** (да).
+8. **`Установить AdGuard Home (DoH + DoT)? [y/N]:`** → **`Enter`** (нет) или **`y`**, если нужен собственный DNS-блокировщик рекламы.
+9. **`Включить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
+
+### Итог установки
+Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, настроит Nginx, UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).
 
 ### CLI-команды
 
