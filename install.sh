@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.0.1}"
+VIT_VERSION="${VIT_VERSION:-v2.0.2}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,10 +17,10 @@ bootstrap_source_tree() {
     fi
 
     # Standalone mode: fetch project tarball into /opt/vit-xui/src
-    local stage="/opt/vit-xui/src" tmp_tar url
+    local stage="/opt/vit-xui/src" tmp_tar="" url
     mkdir -p -m 0750 /opt/vit-xui
     tmp_tar="$(mktemp /tmp/vit-src.XXXXXX.tar.gz)"
-    trap 'rm -f -- "$tmp_tar"' RETURN
+    trap 'rm -f -- "${tmp_tar:-}"' RETURN
 
     if [[ "${VIT_REF}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         url="https://github.com/${VIT_REPO}/archive/refs/tags/${VIT_REF}.tar.gz"
@@ -29,7 +29,11 @@ bootstrap_source_tree() {
     fi
 
     printf '[INFO] Fetching 3X-ui-vit modules (%s)...\n' "${VIT_REF}"
-    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 120 "$url" -o "$tmp_tar"
+    if ! curl --proto '=https' --tlsv1.2 -fLsS --retry 2 --connect-timeout 15 --max-time 60 "$url" -o "$tmp_tar"; then
+        printf '[WARN] Default fetch failed, retrying over IPv4...\n' >&2
+        curl -4 --proto '=https' --tlsv1.2 -fLsS --retry 2 --connect-timeout 15 --max-time 60 "$url" -o "$tmp_tar" \
+            || { printf '[ERR ] Cannot download %s — check VPS DNS (/etc/resolv.conf) and internet access.\n' "$url" >&2; exit 1; }
+    fi
     rm -rf "$stage"
     mkdir -p -m 0750 "$stage"
     tar -xzf "$tmp_tar" --strip-components=1 -C "$stage"

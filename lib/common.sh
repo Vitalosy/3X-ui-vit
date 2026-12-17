@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 
 VIT_REPO="Vitalosy/3X-ui-vit"
-VIT_VERSION="${VIT_VERSION:-v2.0.1}"
+VIT_VERSION="${VIT_VERSION:-v2.0.2}"
 VIT_HOME="/opt/vit-xui"
 VIT_STATE_FILE="${VIT_HOME}/state.json"
 VIT_CREDS_FILE="/root/vit-xui-credentials.txt"
@@ -121,8 +121,11 @@ download_verified() {
     # Usage: download_verified <url> <dest_file> <expected_sha256>
     local url="$1" dest="$2" expected="$3" actual
     [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || die "Invalid SHA-256 format for $url"
-    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 300 "$url" -o "$dest" \
-        || die "Failed to download: $url"
+    if ! curl --proto '=https' --tlsv1.2 -fLsS --retry 2 --connect-timeout 15 --max-time 180 "$url" -o "$dest"; then
+        log_warn "Default download failed for $url, retrying over IPv4..."
+        curl -4 --proto '=https' --tlsv1.2 -fLsS --retry 2 --connect-timeout 15 --max-time 180 "$url" -o "$dest" \
+            || die "Failed to download: $url"
+    fi
     actual="$(sha256sum "$dest" | awk '{print $1}')"
     if [[ "${actual,,}" != "${expected,,}" ]]; then
         rm -f -- "$dest"

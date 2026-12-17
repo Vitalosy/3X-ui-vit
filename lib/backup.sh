@@ -12,7 +12,7 @@ create_backup() {
     archive="${dest_dir}/vit-xui-backup-${stamp}.tar.gz"
     tmp_dir="$(mktemp -d /tmp/vit-backup.XXXXXX)"
     chmod 0700 "$tmp_dir"
-    trap 'rm -rf -- "$tmp_dir"' RETURN
+    trap 'rm -rf -- "${tmp_dir:-}"' RETURN
 
     log_info "$(t 'Creating backup archive...' 'Создание резервной копии...')"
 
@@ -63,7 +63,7 @@ restore_backup() {
     local tmp_dir rollback_archive
     tmp_dir="$(mktemp -d /tmp/vit-restore.XXXXXX)"
     chmod 0700 "$tmp_dir"
-    trap 'rm -rf -- "$tmp_dir"' RETURN
+    trap 'rm -rf -- "${tmp_dir:-}"' RETURN
 
     log_info "$(t "Extracting and verifying ${archive}..." "Распаковка и проверка ${archive}...")"
     tar -xzf "$archive" -C "$tmp_dir" || die "Failed to extract backup archive."

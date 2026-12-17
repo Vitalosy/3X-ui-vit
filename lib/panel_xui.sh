@@ -8,7 +8,7 @@ install_3x_ui_binaries() {
     asset_name="x-ui-linux-${arch}.tar.gz"
     tmp_dir="$(mktemp -d /tmp/vit-xui-dl.XXXXXX)"
     chmod 0700 "$tmp_dir"
-    trap 'rm -rf -- "$tmp_dir"' RETURN
+    trap 'rm -rf -- "${tmp_dir:-}"' RETURN
 
     log_info "$(t 'Fetching latest official MHSanaei/3x-ui release metadata...' 'Получение данных последнего официального релиза MHSanaei/3x-ui...')"
     release_json="${tmp_dir}/release.json"
@@ -140,7 +140,7 @@ install_hysteria2() {
     asset_name="hysteria-linux-${arch}"
     tmp_dir="$(mktemp -d /tmp/vit-hy2.XXXXXX)"
     chmod 0700 "$tmp_dir"
-    trap 'rm -rf -- "$tmp_dir"' RETURN
+    trap 'rm -rf -- "${tmp_dir:-}"' RETURN
 
     log_info "$(t 'Installing official Hysteria2 (UDP 443)...' 'Установка официального Hysteria2 (UDP 443)...')"
     release_json="${tmp_dir}/release.json"

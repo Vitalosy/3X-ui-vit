@@ -9,7 +9,7 @@ install_adguard_home() {
     asset_name="AdGuardHome_linux_${arch}.tar.gz"
     tmp_dir="$(mktemp -d /tmp/vit-agh.XXXXXX)"
     chmod 0700 "$tmp_dir"
-    trap 'rm -rf -- "$tmp_dir"' RETURN
+    trap 'rm -rf -- "${tmp_dir:-}"' RETURN
 
     log_info "$(t 'Installing official AdGuard Home...' 'Установка официального AdGuard Home...')"
     release_json="${tmp_dir}/release.json"
