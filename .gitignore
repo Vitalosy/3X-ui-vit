@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.tar.gz
+*.sha256
+dist/
+build/
+.env

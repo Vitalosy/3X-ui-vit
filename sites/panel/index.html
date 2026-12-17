@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kestrel Cloud — Predictable Release Automation for Distributed Teams</title>
+  <meta name="description" content="Kestrel Cloud helps engineering teams ship container workloads, manage staged rollouts, and inspect real-time cluster health without operational clutter.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Kestrel Cloud</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/" aria-current="page">Overview</a>
+        <a href="/platform/">Platform</a>
+        <a href="/pricing/">Pricing</a>
+        <a href="/docs/">Documentation</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div>
+        <span class="badge">Release Control Plane · v4.2</span>
+        <h1>Ship production builds with calm, verifiable precision.</h1>
+        <p class="lede">Kestrel Cloud unifies container builds, environment promotion, and progressive traffic shifting into one lightweight workflow. Every release carries an immutable digest, clear rollout gates, and one-step rollback across regions.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/docs/">Read Quickstart</a>
+          <a class="btn btn-ghost" href="/platform/">Explore Architecture</a>
+        </div>
+      </div>
+      <div>
+        <img class="hero-art" src="/static/hero.svg" alt="Kestrel Cloud release telemetry dashboard" width="680" height="460">
+      </div>
+    </div>
+
+    <section>
+      <div class="wrap">
+        <h2>Engineered for teams that value reliability over hype</h2>
+        <p class="lede">Modern deployment pipelines often break because configuration drifts between staging and production. Kestrel Cloud evaluates declarative manifests against live cluster policies before a single pod restarts.</p>
+        <div class="grid-3">
+          <article class="card">
+            <div class="metric">99.98%</div>
+            <h3>Zero-Drift Promotions</h3>
+            <p>Artifacts are built once, signed with SHA-256 checksums, and promoted verbatim from preview environments to global production clusters without rebuilding dependencies.</p>
+          </article>
+          <article class="card">
+            <div class="metric">&lt; 18s</div>
+            <h3>Automated Canary Rollback</h3>
+            <p>Continuous latency and error-budget probes watch every canary slice. Whenever p99 latency or HTTP 5xx rates cross your threshold, traffic shifts back cleanly.</p>
+          </article>
+          <article class="card">
+            <div class="metric">14 Regions</div>
+            <h3>Multi-Region Edge Sync</h3>
+            <p>Distribute stateless APIs and static bundles across regional points of presence with deterministic TLS provisioning, health checks, and auditable change logs.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>From repository commit to healthy rollout</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Declarative Pipeline Manifests</h3>
+            <p>Keep deployment rules versioned alongside application code in a single YAML file. Review resource quotas, secret bindings, and traffic weights in standard pull requests instead of clicking through scattered cloud consoles.</p>
+          </div>
+          <div class="card">
+            <h3>Unified Audit &amp; Compliance Trail</h3>
+            <p>Every deployment records who approved the change, which commit hash produced the image, and which cluster nodes accepted the revision. Export structured JSON logs straight into your existing security archive.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>&copy; 2026 Kestrel Cloud Systems. All rights reserved.</span>
+      <span><a href="/platform/">Platform</a> &middot; <a href="/pricing/">Pricing</a> &middot; <a href="/docs/">Docs</a></span>
+    </div>
+  </footer>
+</body>
+</html>

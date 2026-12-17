@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# 3X-ui-vit — Official 3x-ui + Xray, standalone Hysteria2, and MTR diagnostics setup
+# Copyright (c) 2026 Vitalosy — MIT License (https://github.com/Vitalosy/3X-ui-vit)
+
+install_3x_ui_binaries() {
+    local arch tag release_json asset_name download_url api_sha sidecar_sha tmp_dir
+    arch="$(detect_arch)"
+    asset_name="x-ui-linux-${arch}.tar.gz"
+    tmp_dir="$(mktemp -d /tmp/vit-xui-dl.XXXXXX)"
+    chmod 0700 "$tmp_dir"
+    trap 'rm -rf -- "$tmp_dir"' RETURN
+
+    log_info "$(t 'Fetching latest official MHSanaei/3x-ui release metadata...' 'Получение данных последнего официального релиза MHSanaei/3x-ui...')"
+    release_json="${tmp_dir}/release.json"
+    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 60 \
+        "https://api.github.com/repos/MHSanaei/3x-ui/releases/latest" -o "$release_json" \
+        || die "Cannot reach GitHub Releases API for MHSanaei/3x-ui."
+
+    read -r tag download_url api_sha < <(python3 - "$release_json" "$asset_name" <<'PY'
+import json, re, sys
+rel = json.load(open(sys.argv[1]))
+tag = rel["tag_name"]
+if rel.get("draft") or rel.get("prerelease"):
+    raise SystemExit("Latest release is draft/prerelease")
+asset = next((a for a in rel["assets"] if a["name"] == sys.argv[2]), None)
+if not asset:
+    raise SystemExit("Missing asset: " + sys.argv[2])
+digest = asset.get("digest", "")
+if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+    raise SystemExit("Release asset has no GitHub sha256 digest")
+print(tag, asset["browser_download_url"], digest.split(":", 1)[1])
+PY
+    )
+
+    log_info "$(t "Verifying 3x-ui ${tag} (${asset_name})..." "Проверка 3x-ui ${tag} (${asset_name})...")"
+    # Verify official .sha256 sidecar if published, and always verify against GitHub API digest
+    if curl --proto '=https' --tlsv1.2 -fLsS --connect-timeout 15 --max-time 30 \
+        "${download_url}.sha256" -o "${tmp_dir}/asset.sha256" 2>/dev/null; then
+        sidecar_sha="$(awk '{print $1}' "${tmp_dir}/asset.sha256" | tr -d '[:space:]')"
+        if [[ -n "$sidecar_sha" && "${sidecar_sha,,}" != "${api_sha,,}" ]]; then
+            die "3x-ui sidecar SHA-256 differs from GitHub API digest!"
+        fi
+    fi
+
+    download_verified "$download_url" "${tmp_dir}/${asset_name}" "$api_sha"
+
+    systemctl stop x-ui 2>/dev/null || true
+    mkdir -p /usr/local /etc/x-ui
+    rm -rf /usr/local/x-ui
+    tar -xzf "${tmp_dir}/${asset_name}" -C /usr/local
+    chmod +x /usr/local/x-ui/x-ui /usr/local/x-ui/x-ui.sh
+    chmod +x /usr/local/x-ui/bin/xray-linux-* 2>/dev/null || true
+
+    # Install CLI wrapper
+    cp -f /usr/local/x-ui/x-ui.sh /usr/bin/x-ui
+    chmod 0755 /usr/bin/x-ui
+
+    # Install clean systemd unit
+    cat > /etc/systemd/system/x-ui.service <<'EOF'
+[Unit]
+Description=3x-ui Panel Service (managed by 3X-ui-vit)
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/usr/local/x-ui
+ExecStart=/usr/local/x-ui/x-ui
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable x-ui
+    log_ok "$(t "3x-ui ${tag} installed and SHA-256 verified." "3x-ui ${tag} установлен и проверен по SHA-256.")"
+}
+
+provision_3x_ui() {
+    # Start briefly once to let 3x-ui create its canonical SQLite schema if missing
+    if [[ ! -f /etc/x-ui/x-ui.db ]]; then
+        systemctl start x-ui
+        for _ in $(seq 1 20); do
+            [[ -f /etc/x-ui/x-ui.db ]] && break
+            sleep 1
+        done
+        systemctl stop x-ui
+    fi
+    [[ -f /etc/x-ui/x-ui.db ]] || die "3x-ui failed to initialize /etc/x-ui/x-ui.db"
+
+    # Set panel admin username/password via official x-ui CLI so password hashing stays native
+    /usr/local/x-ui/x-ui setting -username "${PANEL_USER}" -password "${PANEL_PASS}" \
+        -port "${PANEL_PORT}" -webBasePath "${PANEL_PATH}" >/dev/null
+
+    local xray_bin
+    xray_bin="$(find /usr/local/x-ui/bin -maxdepth 1 -type f -name 'xray-linux-*' | head -n 1)"
+    [[ -x "$xray_bin" ]] || die "Cannot locate xray binary in /usr/local/x-ui/bin"
+
+    local prov_json
+    prov_json="$(python3 - "$xray_bin" <<PY | python3 "${VIT_SRC_DIR}/tools/provision_xui.py"
+import json, os, sys
+print(json.dumps({
+    "db_path": "/etc/x-ui/x-ui.db",
+    "xray_bin": sys.argv[1],
+    "panel_domain": os.environ["PANEL_DOMAIN"],
+    "reality_domain": os.environ["REALITY_DOMAIN"],
+    "panel_port": int(os.environ["PANEL_PORT"]),
+    "panel_path": os.environ["PANEL_PATH"],
+    "panel_user": os.environ["PANEL_USER"],
+    "panel_pass": os.environ["PANEL_PASS"],
+    "sub_port": int(os.environ["SUB_PORT"]),
+    "sub_path": os.environ["SUB_PATH"],
+    "reality_port": int(os.environ["REALITY_PORT"]),
+    "reality_cover_port": int(os.environ["REALITY_COVER_PORT"]),
+    "xhttp_port": int(os.environ["XHTTP_PORT"]),
+    "xhttp_path": os.environ["XHTTP_PATH"],
+    "client_email": os.environ.get("CLIENT_NAME", "vit-main"),
+}))
+PY
+    )"
+
+    # Export generated URIs & IDs for final summary
+    VLESS_REALITY_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["vless_reality_uri"])')"
+    VLESS_XHTTP_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["vless_xhttp_uri"])')"
+    CLIENT_SUB_ID="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sub_id"])')"
+
+    systemctl restart x-ui
+    sleep 2
+    systemctl is-active --quiet x-ui || die "x-ui service failed to start after provisioning."
+    log_ok "$(t '3x-ui configured with VLESS REALITY and VLESS XHTTP.' '3x-ui настроен с VLESS REALITY и VLESS XHTTP.')"
+}
+
+install_hysteria2() {
+    [[ "${ENABLE_HYSTERIA2:-y}" == "y" ]] || return 0
+    local arch asset_name tmp_dir release_json tag download_url api_sha
+    arch="$(detect_arch)"
+    asset_name="hysteria-linux-${arch}"
+    tmp_dir="$(mktemp -d /tmp/vit-hy2.XXXXXX)"
+    chmod 0700 "$tmp_dir"
+    trap 'rm -rf -- "$tmp_dir"' RETURN
+
+    log_info "$(t 'Installing official Hysteria2 (UDP 443)...' 'Установка официального Hysteria2 (UDP 443)...')"
+    release_json="${tmp_dir}/release.json"
+    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 60 \
+        "https://api.github.com/repos/apernet/hysteria/releases/latest" -o "$release_json" \
+        || die "Cannot reach GitHub Releases API for apernet/hysteria."
+
+    read -r tag download_url api_sha < <(python3 - "$release_json" "$asset_name" <<'PY'
+import json, re, sys
+rel = json.load(open(sys.argv[1]))
+tag = rel["tag_name"]
+asset = next((a for a in rel["assets"] if a["name"] == sys.argv[2]), None)
+if not asset:
+    raise SystemExit("Missing hysteria asset: " + sys.argv[2])
+digest = asset.get("digest", "")
+if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+    raise SystemExit("Hysteria release asset has no sha256 digest")
+print(tag, asset["browser_download_url"], digest.split(":", 1)[1])
+PY
+    )
+
+    download_verified "$download_url" "${tmp_dir}/hysteria" "$api_sha"
+    install -m 0755 -o root -g root "${tmp_dir}/hysteria" /usr/local/bin/hysteria
+
+    mkdir -p -m 0750 /etc/hysteria2
+    cat > /etc/hysteria2/config.yaml <<EOF
+# Managed by 3X-ui-vit — Hysteria2 server (UDP 443)
+listen: :443
+
+tls:
+  cert: /etc/letsencrypt/live/${REALITY_DOMAIN}/fullchain.pem
+  key: /etc/letsencrypt/live/${REALITY_DOMAIN}/privkey.pem
+
+auth:
+  type: password
+  password: ${HY2_PASSWORD}
+
+masquerade:
+  type: proxy
+  proxy:
+    url: http://127.0.0.1:$((REALITY_COVER_PORT + 1))
+    rewriteHost: true
+EOF
+    chmod 0600 /etc/hysteria2/config.yaml
+    chown root:root /etc/hysteria2/config.yaml
+
+    cat > /etc/systemd/system/vit-hysteria2.service <<'EOF'
+[Unit]
+Description=Hysteria2 Server (managed by 3X-ui-vit)
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/hysteria server -c /etc/hysteria2/config.yaml
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable vit-hysteria2
+    systemctl restart vit-hysteria2
+    sleep 2
+    systemctl is-active --quiet vit-hysteria2 || die "vit-hysteria2 failed to start."
+    HY2_URI="hysteria2://${HY2_PASSWORD}@${REALITY_DOMAIN}:443/?sni=${REALITY_DOMAIN}#vit-hysteria2"
+    log_ok "$(t "Hysteria2 ${tag} active on UDP 443." "Hysteria2 ${tag} запущен на UDP 443.")"
+}
+
+install_mtr_backend() {
+    log_info "$(t 'Setting up isolated MTR diagnostics backend...' 'Настройка изолированного MTR-бэкенда диагностики...')"
+    if ! id -u vit-mtr >/dev/null 2>&1; then
+        useradd --system --no-create-home --shell /usr/sbin/nologin vit-mtr
+    fi
+    install -d -m 0755 -o root -g root /opt/vit-xui/bin
+    install -m 0755 -o root -g root "${VIT_SRC_DIR}/tools/mtr_backend.py" /opt/vit-xui/bin/mtr_backend.py
+
+    cat > /etc/systemd/system/vit-mtr.service <<EOF
+[Unit]
+Description=3X-ui-vit Loopback MTR Diagnostics Service
+After=network-online.target
+
+[Service]
+Type=simple
+User=vit-mtr
+Group=vit-mtr
+ExecStart=/usr/bin/python3 /opt/vit-xui/bin/mtr_backend.py --port ${MTR_PORT}
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    systemctl daemon-reload
+    systemctl enable vit-mtr
+    systemctl restart vit-mtr
+    sleep 1
+    systemctl is-active --quiet vit-mtr || die "vit-mtr service failed to start."
+    log_ok "$(t "MTR backend active on 127.0.0.1:${MTR_PORT}." "MTR-бэкенд запущен на 127.0.0.1:${MTR_PORT}.")"
+}

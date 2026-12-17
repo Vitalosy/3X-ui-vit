@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 460" role="img" aria-label="Alder and Foundry architectural composition">
+  <rect width="640" height="460" rx="14" fill="#f4e6dc"/>
+  <rect x="44" y="44" width="552" height="372" rx="10" fill="#ffffff" stroke="#e4ded3" stroke-width="2"/>
+  <rect x="78" y="80" width="210" height="296" rx="8" fill="#faf8f4" stroke="#e4ded3"/>
+  <circle cx="183" cy="186" r="64" fill="#a44a2b" opacity="0.9"/>
+  <rect x="115" y="278" width="136" height="12" rx="6" fill="#1f2421"/>
+  <rect x="135" y="302" width="96" height="9" rx="4.5" fill="#5a605d" opacity="0.5"/>
+  <rect x="318" y="80" width="244" height="134" rx="8" fill="#1f2421"/>
+  <rect x="342" y="108" width="140" height="12" rx="6" fill="#f4e6dc"/>
+  <rect x="342" y="132" width="186" height="9" rx="4.5" fill="#f4e6dc" opacity="0.55"/>
+  <rect x="342" y="152" width="160" height="9" rx="4.5" fill="#f4e6dc" opacity="0.4"/>
+  <rect x="342" y="176" width="84" height="14" rx="7" fill="#a44a2b"/>
+  <rect x="318" y="236" width="114" height="140" rx="8" fill="#faf8f4" stroke="#e4ded3"/>
+  <rect x="448" y="236" width="114" height="140" rx="8" fill="#f4e6dc"/>
+  <circle cx="375" cy="296" r="24" fill="#7d341c" opacity="0.25"/>
+  <rect x="470" y="264" width="70" height="10" rx="5" fill="#7d341c"/>
+  <rect x="470" y="286" width="52" height="8" rx="4" fill="#a44a2b" opacity="0.6"/>
+  <rect x="470" y="306" width="64" height="8" rx="4" fill="#a44a2b" opacity="0.45"/>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 460" role="img" aria-label="Kestrel Cloud deployment topology diagram">
+  <rect width="680" height="460" rx="18" fill="#f5f8fa"/>
+  <rect x="34" y="34" width="612" height="392" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+  <rect x="34" y="34" width="612" height="44" rx="14" fill="#0f172a"/>
+  <rect x="34" y="64" width="612" height="14" fill="#0f172a"/>
+  <circle cx="58" cy="56" r="5" fill="#475569"/>
+  <circle cx="76" cy="56" r="5" fill="#475569"/>
+  <circle cx="94" cy="56" r="5" fill="#14b8a6"/>
+  <rect x="130" y="49" width="160" height="14" rx="7" fill="#1e293b"/>
+  <rect x="64" y="106" width="170" height="96" rx="10" fill="#e6f4f1" stroke="#99f6e4"/>
+  <rect x="82" y="124" width="84" height="10" rx="5" fill="#0f766e"/>
+  <rect x="82" y="146" width="128" height="8" rx="4" fill="#115e59" opacity="0.45"/>
+  <rect x="82" y="164" width="104" height="8" rx="4" fill="#115e59" opacity="0.35"/>
+  <rect x="256" y="106" width="170" height="96" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="274" y="124" width="94" height="10" rx="5" fill="#0f172a"/>
+  <rect x="274" y="146" width="126" height="8" rx="4" fill="#64748b" opacity="0.45"/>
+  <rect x="274" y="164" width="110" height="8" rx="4" fill="#64748b" opacity="0.35"/>
+  <rect x="448" y="106" width="168" height="96" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <rect x="466" y="124" width="80" height="10" rx="5" fill="#0f766e"/>
+  <rect x="466" y="146" width="128" height="8" rx="4" fill="#64748b" opacity="0.45"/>
+  <rect x="466" y="164" width="96" height="8" rx="4" fill="#64748b" opacity="0.35"/>
+  <rect x="64" y="228" width="552" height="168" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <polyline points="88,356 154,332 222,340 294,296 364,308 438,266 510,278 588,248" fill="none" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="294" cy="296" r="5" fill="#0f766e"/>
+  <circle cx="438" cy="266" r="5" fill="#0f766e"/>
+  <circle cx="588" cy="248" r="6" fill="#115e59"/>
+  <rect x="88" y="372" width="120" height="8" rx="4" fill="#cbd5e1"/>
+  <rect x="240" y="372" width="120" height="8" rx="4" fill="#cbd5e1"/>
+  <rect x="392" y="372" width="120" height="8" rx="4" fill="#cbd5e1"/>
+</svg>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Platform Architecture — Kestrel Cloud</title>
+  <meta name="description" content="Inside Kestrel Cloud: immutable build pipelines, regional ingress controllers, encrypted secret vaults, and automated canary verification.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Kestrel Cloud</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Overview</a>
+        <a href="/platform/" aria-current="page">Platform</a>
+        <a href="/pricing/">Pricing</a>
+        <a href="/docs/">Documentation</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap page-head">
+      <span class="badge">Platform Architecture</span>
+      <h1>Every layer built for predictable operations.</h1>
+      <p class="lede">Kestrel Cloud separates build execution, secret encryption, and runtime routing into small, independently auditable components. Teams adopt only the modules they need and retain full visibility into underlying Linux hosts.</p>
+    </div>
+
+    <section>
+      <div class="wrap grid-2">
+        <article class="card">
+          <h3>Reproducible Build Sandboxes</h3>
+          <p>Builds run inside ephemeral rootless containers pinned to explicit base digests. Network egress during compilation is restricted by default, preventing unexpected third-party package mutations during release windows. Build caches are scoped per branch and invalidated automatically whenever lockfiles change.</p>
+        </article>
+        <article class="card">
+          <h3>Progressive Traffic Control</h3>
+          <p>Weighted routing rules let teams send five percent of live traffic to a new revision while observing p95 response times, saturation, and structured application errors. Promotions advance automatically only after every configured health window remains green for the full observation period.</p>
+        </article>
+        <article class="card">
+          <h3>Scoped Secret Delivery</h3>
+          <p>Application credentials are encrypted at rest with per-environment envelope keys and mounted exclusively into tmpfs inside target containers. Secrets never appear in command-line arguments, container inspection metadata, or build logs, making routine compliance audits straightforward.</p>
+        </article>
+        <article class="card">
+          <h3>Low-Overhead Host Telemetry</h3>
+          <p>Each node streams compact Prometheus-compatible metrics covering CPU throttling, memory pressure, socket queues, and TLS certificate expiration. Alert rules evaluate locally and route concise summaries without flooding engineers with duplicate notifications during transient network blips.</p>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Ready to configure your first pipeline?</h2>
+        <p class="lede">Review our <a href="/docs/">CLI quickstart documentation</a> or compare regional capacity tiers on the <a href="/pricing/">pricing overview</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>&copy; 2026 Kestrel Cloud Systems.</span>
+      <span><a href="/">Overview</a> &middot; <a href="/pricing/">Pricing</a> &middot; <a href="/docs/">Docs</a></span>
+    </div>
+  </footer>
+</body>
+</html>

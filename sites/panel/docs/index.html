@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation — Kestrel Cloud</title>
+  <meta name="description" content="Quickstart guide, manifest schema reference, and rollout verification steps for Kestrel Cloud release pipelines.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Kestrel Cloud</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Overview</a>
+        <a href="/platform/">Platform</a>
+        <a href="/pricing/">Pricing</a>
+        <a href="/docs/" aria-current="page">Documentation</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap page-head">
+      <span class="badge">Quickstart Guide</span>
+      <h1>Configure a verified release manifest in five minutes.</h1>
+      <p class="lede">Kestrel Cloud reads a single declarative <code>kestrel.yaml</code> file at the root of your repository. Define your container build target, health probe endpoint, and canary rollout stages without writing fragile shell glue.</p>
+    </div>
+
+    <section>
+      <div class="wrap">
+        <h2>Example Release Manifest</h2>
+        <pre><code>service: billing-api
+runtime: linux/amd64
+build:
+  dockerfile: ./Dockerfile
+  verify_lockfile: true
+healthcheck:
+  path: /healthz
+  interval: 10s
+  timeout: 3s
+rollout:
+  strategy: canary
+  steps: [10, 50, 100]
+  max_error_rate: 0.5%
+  rollback_on_breach: true</code></pre>
+        <div class="grid-2">
+          <article class="card">
+            <h3>1. Validate Locally Before Merging</h3>
+            <p>Run <code>kestrel validate</code> in continuous integration to verify schema syntax, resource limits, and secret key references. Invalid port declarations or missing health probes fail fast before reaching any remote cluster.</p>
+          </article>
+          <article class="card">
+            <h3>2. Promote Signed Digests</h3>
+            <p>Once staging health checks pass for fifteen consecutive minutes, promote the exact container SHA-256 digest to production. Rollback commands restore the previous verified digest along with its matching environment snapshot.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <h2>Operational Best Practices</h2>
+        <p class="lede">Keep container images minimal, separate database schema migrations from application restarts, and prefer short-lived credentials rotated automatically on deploy. For architectural details, visit the <a href="/platform/">platform overview</a> or return to <a href="/">home</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>&copy; 2026 Kestrel Cloud Systems.</span>
+      <span><a href="/">Overview</a> &middot; <a href="/platform/">Platform</a> &middot; <a href="/pricing/">Pricing</a></span>
+    </div>
+  </footer>
+</body>
+</html>

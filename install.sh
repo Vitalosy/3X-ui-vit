@@ -1,0 +1,304 @@
+#!/usr/bin/env bash
+# 3X-ui-vit — Automated 3x-ui / Xray / Nginx / Hysteria2 / AdGuard / Security Installer
+# Copyright (c) 2026 Vitalosy — MIT License (https://github.com/Vitalosy/3X-ui-vit)
+
+set -Eeuo pipefail
+
+VIT_VERSION="${VIT_VERSION:-v2.0.0}"
+VIT_REF="${VIT_REF:-main}"
+VIT_REPO="Vitalosy/3X-ui-vit"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+bootstrap_source_tree() {
+    # If running from a cloned repository, use local files directly.
+    if [[ -f "${SCRIPT_DIR}/lib/common.sh" && -d "${SCRIPT_DIR}/tools" && -d "${SCRIPT_DIR}/sites" ]]; then
+        VIT_SRC_DIR="${SCRIPT_DIR}"
+        return 0
+    fi
+
+    # Standalone mode: fetch project tarball into /opt/vit-xui/src
+    local stage="/opt/vit-xui/src" tmp_tar url
+    mkdir -p -m 0750 /opt/vit-xui
+    tmp_tar="$(mktemp /tmp/vit-src.XXXXXX.tar.gz)"
+    trap 'rm -f -- "$tmp_tar"' RETURN
+
+    if [[ "${VIT_REF}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        url="https://github.com/${VIT_REPO}/archive/refs/tags/${VIT_REF}.tar.gz"
+    else
+        url="https://github.com/${VIT_REPO}/archive/refs/heads/${VIT_REF}.tar.gz"
+    fi
+
+    printf '[INFO] Fetching 3X-ui-vit modules (%s)...\n' "${VIT_REF}"
+    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 120 "$url" -o "$tmp_tar"
+    rm -rf "$stage"
+    mkdir -p -m 0750 "$stage"
+    tar -xzf "$tmp_tar" --strip-components=1 -C "$stage"
+    VIT_SRC_DIR="$stage"
+}
+
+bootstrap_source_tree
+# shellcheck source=lib/common.sh
+source "${VIT_SRC_DIR}/lib/common.sh"
+# shellcheck source=lib/nginx_tls.sh
+source "${VIT_SRC_DIR}/lib/nginx_tls.sh"
+# shellcheck source=lib/panel_xui.sh
+source "${VIT_SRC_DIR}/lib/panel_xui.sh"
+# shellcheck source=lib/adguard.sh
+source "${VIT_SRC_DIR}/lib/adguard.sh"
+# shellcheck source=lib/security.sh
+source "${VIT_SRC_DIR}/lib/security.sh"
+# shellcheck source=lib/backup.sh
+source "${VIT_SRC_DIR}/lib/backup.sh"
+
+banner() {
+    printf '\n%s============================================================%s\n' "${C_CYAN}" "${C_RESET}"
+    printf '%s  3X-ui-vit %s — Self-Hosted Proxy & Nginx Stack%s\n' "${C_BOLD}" "${VIT_VERSION}" "${C_RESET}"
+    printf '%s  Copyright (c) 2026 Vitalosy · github.com/Vitalosy/3X-ui-vit%s\n' "${C_DIM}" "${C_RESET}"
+    printf '%s============================================================%s\n\n' "${C_CYAN}" "${C_RESET}"
+}
+
+prompt_domain() {
+    local prompt_text="$1" var_name="$2" value=""
+    while true; do
+        printf '%s: ' "$prompt_text"
+        IFS= read -r value
+        value="${value,,}"
+        value="${value#https://}"
+        value="${value#http://}"
+        value="${value%%/*}"
+        if validate_domain "$value"; then
+            printf -v "$var_name" '%s' "$value"
+            return 0
+        fi
+        log_warn "$(t 'Invalid domain name, please try again.' 'Некорректное доменное имя, попробуйте снова.')"
+    done
+}
+
+prompt_yn() {
+    local prompt_text="$1" default="${2:-y}" answer=""
+    local hint="[Y/n]"
+    [[ "$default" == "n" ]] && hint="[y/N]"
+    printf '%s %s: ' "$prompt_text" "$hint"
+    IFS= read -r answer || true
+    answer="${answer,,}"
+    if [[ -z "$answer" ]]; then
+        [[ "$default" == "y" ]]
+    else
+        [[ "$answer" == "y" || "$answer" == "yes" || "$answer" == "д" || "$answer" == "да" ]]
+    fi
+}
+
+run_full_install() {
+    require_root
+    check_supported_os
+
+    local public_ip
+    public_ip="$(detect_public_ipv4)"
+    [[ -n "$public_ip" ]] && log_info "$(t "Detected VPS IPv4: ${public_ip}" "Обнаружен IPv4 сервера: ${public_ip}")"
+
+    prompt_domain "$(t 'Panel domain (A-record -> this VPS)' 'Домен панели (A-запись -> этот VPS)')" PANEL_DOMAIN
+    prompt_domain "$(t 'REALITY / Hysteria2 domain (different domain -> this VPS)' 'Домен REALITY / Hysteria2 (другой домен -> этот VPS)')" REALITY_DOMAIN
+    if [[ "$PANEL_DOMAIN" == "$REALITY_DOMAIN" ]]; then
+        die "$(t 'Panel domain and REALITY domain must be different.' 'Домен панели и домен REALITY должны различаться.')"
+    fi
+
+    printf '%s: ' "$(t 'Email for Let'\''s Encrypt notices (optional, press Enter to skip)' 'Email для уведомлений Let'\''s Encrypt (необязательно, Enter чтобы пропустить)')"
+    IFS= read -r ACME_EMAIL || true
+
+    ENABLE_HYSTERIA2="n"
+    prompt_yn "$(t 'Enable Hysteria2 (UDP 443)?' 'Включить Hysteria2 (UDP 443)?')" "y" && ENABLE_HYSTERIA2="y"
+
+    ENABLE_ADGUARD="n"
+    prompt_yn "$(t 'Install AdGuard Home (DoH + DoT)?' 'Установить AdGuard Home (DoH + DoT)?')" "n" && ENABLE_ADGUARD="y"
+
+    ENABLE_SECURITY="n"
+    prompt_yn "$(t 'Enable VPS Security (UFW + Fail2ban + weekly Monday 04:00 reboot)?' 'Включить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)?')" "y" && ENABLE_SECURITY="y"
+
+    log_info "$(t 'Installing base system packages...' 'Установка базовых системных пакетов...')"
+    apt-get update -qq
+    apt_install curl jq sqlite3 openssl ca-certificates gnupg nginx-full certbot ufw mtr-tiny python3 tar gzip
+
+    # Allocate random loopback ports & secrets
+    PANEL_PORT="$(pick_free_port 20000 29000)"
+    SUB_PORT="$(pick_free_port 29001 34000)"
+    XHTTP_PORT="$(pick_free_port 34001 39000)"
+    REALITY_PORT="$(pick_free_port 39001 43000)"
+    REALITY_COVER_PORT="$(pick_free_port 43001 46000)"
+    HTTPS_INTERNAL_PORT="$(pick_free_port 46002 48000)"
+    MTR_PORT="$(pick_free_port 48001 49500)"
+    AGH_WEB_PORT="$(pick_free_port 49501 51000)"
+
+    PANEL_USER="vit_$(rand_hex 3)"
+    PANEL_PASS="$(rand_alnum 20)"
+    PANEL_PATH="$(rand_hex 10)"
+    SUB_PATH="$(rand_hex 10)"
+    XHTTP_PATH="$(rand_hex 10)"
+    DIAG_PATH="$(rand_hex 10)"
+    HY2_PASSWORD="$(rand_alnum 24)"
+    AGH_USER="agh_$(rand_hex 3)"
+    AGH_PASS="$(rand_alnum 18)"
+    AGH_PATH="$(rand_hex 10)"
+    HY2_URI=""
+
+    export PANEL_DOMAIN REALITY_DOMAIN PANEL_PORT PANEL_PATH PANEL_USER PANEL_PASS
+    export SUB_PORT SUB_PATH REALITY_PORT REALITY_COVER_PORT XHTTP_PORT XHTTP_PATH
+
+    deploy_cover_sites
+    configure_nginx_base
+    issue_tls_certificate "$PANEL_DOMAIN" "${ACME_EMAIL:-}"
+    issue_tls_certificate "$REALITY_DOMAIN" "${ACME_EMAIL:-}"
+    install_certbot_deploy_hook
+
+    install_3x_ui_binaries
+    provision_3x_ui
+    install_hysteria2
+    install_mtr_backend
+    install_adguard_home
+    render_nginx_stack
+
+    if [[ "$ENABLE_SECURITY" == "y" ]]; then
+        apply_vps_security
+    fi
+
+    # Persist structured state
+    python3 - <<PY | state_write
+import json, os
+print(json.dumps({
+    "version": "${VIT_VERSION}",
+    "panel_domain": "${PANEL_DOMAIN}",
+    "reality_domain": "${REALITY_DOMAIN}",
+    "panel_port": ${PANEL_PORT},
+    "sub_port": ${SUB_PORT},
+    "xhttp_port": ${XHTTP_PORT},
+    "reality_port": ${REALITY_PORT},
+    "reality_cover_port": ${REALITY_COVER_PORT},
+    "https_internal_port": ${HTTPS_INTERNAL_PORT},
+    "mtr_port": ${MTR_PORT},
+    "panel_path": "${PANEL_PATH}",
+    "sub_path": "${SUB_PATH}",
+    "xhttp_path": "${XHTTP_PATH}",
+    "diag_path": "${DIAG_PATH}",
+    "hysteria2": "${ENABLE_HYSTERIA2}" == "y",
+    "adguard": "${ENABLE_ADGUARD}" == "y",
+    "agh_web_port": ${AGH_WEB_PORT},
+    "agh_path": "${AGH_PATH}",
+}, indent=2))
+PY
+
+    # Save credentials (0600 root only)
+    umask 077
+    cat > "$VIT_CREDS_FILE" <<EOF
+============================================================
+3X-ui-vit ${VIT_VERSION} — Deployment Credentials
+============================================================
+Panel URL:      https://${PANEL_DOMAIN}/${PANEL_PATH}/
+Panel Login:    ${PANEL_USER}
+Panel Password: ${PANEL_PASS}
+Subscription:   https://${PANEL_DOMAIN}/${SUB_PATH}/${CLIENT_SUB_ID}
+Diagnostics:    https://${PANEL_DOMAIN}/${DIAG_PATH}/api/ip
+
+--- Client Share URIs ---
+VLESS REALITY:
+${VLESS_REALITY_URI}
+
+VLESS XHTTP:
+${VLESS_XHTTP_URI}
+EOF
+
+    if [[ "$ENABLE_HYSTERIA2" == "y" ]]; then
+        cat >> "$VIT_CREDS_FILE" <<EOF
+
+Hysteria2 (UDP 443):
+${HY2_URI}
+EOF
+    fi
+
+    if [[ "$ENABLE_ADGUARD" == "y" ]]; then
+        cat >> "$VIT_CREDS_FILE" <<EOF
+
+--- AdGuard Home ---
+Web UI:         https://${PANEL_DOMAIN}/${AGH_PATH}/
+Login:          ${AGH_USER}
+Password:       ${AGH_PASS}
+DoH Endpoint:   https://${PANEL_DOMAIN}/dns-query
+DoT Endpoint:   tls://${PANEL_DOMAIN}:853
+EOF
+    fi
+
+    chmod 0600 "$VIT_CREDS_FILE"
+    chown root:root "$VIT_CREDS_FILE"
+
+    printf '\n'
+    cat "$VIT_CREDS_FILE"
+    printf '\n'
+    log_ok "$(t "Credentials saved to ${VIT_CREDS_FILE} (chmod 600)." "Учётные данные сохранены в ${VIT_CREDS_FILE} (chmod 600).")"
+}
+
+show_status() {
+    local svc
+    printf '\n'
+    for svc in nginx x-ui vit-hysteria2 vit-mtr vit-adguard fail2ban vit-weekly-reboot.timer; do
+        if systemctl list-unit-files "$svc" --no-legend 2>/dev/null | grep -q "$svc"; then
+            printf '  %-28s : %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
+        fi
+    done
+    printf '\n'
+}
+
+interactive_menu() {
+    require_root
+    printf 'Language / Язык: [1] Русский  [2] English : '
+    local lang_pick=""
+    IFS= read -r lang_pick || true
+    [[ "$lang_pick" == "2" ]] && VIT_UI_LANG="en" || VIT_UI_LANG="ru"
+
+    while true; do
+        banner
+        printf '  1. %s\n' "$(t 'Full installation (3x-ui + Nginx + REALITY + XHTTP + Hysteria2 + Cover Sites)' 'Полная установка (3x-ui + Nginx + REALITY + XHTTP + Hysteria2 + Заглушки)')"
+        printf '  2. %s\n' "$(t 'Apply VPS Security (UFW + Fail2ban + Weekly Monday 04:00 Reboot)' 'Настроить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)')"
+        printf '  3. %s\n' "$(t 'Create backup archive' 'Создать резервную копию (Backup)')"
+        printf '  4. %s\n' "$(t 'Restore from backup archive' 'Восстановить из резервной копии (Restore)')"
+        printf '  5. %s\n' "$(t 'Show saved credentials & URIs' 'Показать сохранённые доступы и ссылки')"
+        printf '  6. %s\n' "$(t 'Check services status' 'Проверить статус сервисов')"
+        printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
+        printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
+        local choice=""
+        IFS= read -r choice || break
+        case "$choice" in
+            1) run_full_install ;;
+            2) apply_vps_security ;;
+            3) create_backup ;;
+            4)
+                printf '%s: ' "$(t 'Path to backup .tar.gz' 'Путь к файлу бэкапа .tar.gz')"
+                local bpath=""
+                IFS= read -r bpath || true
+                restore_backup "$bpath"
+                ;;
+            5)
+                if [[ -f "$VIT_CREDS_FILE" ]]; then cat "$VIT_CREDS_FILE"; else log_warn "$(t 'No credentials file found yet.' 'Файл с доступами пока не создан.')"; fi
+                ;;
+            6) show_status ;;
+            0) exit 0 ;;
+            *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
+        esac
+    done
+}
+
+main() {
+    case "${1:-}" in
+        install)  run_full_install ;;
+        security) require_root; apply_vps_security ;;
+        backup)   require_root; create_backup "${2:-}" ;;
+        restore)  require_root; restore_backup "${2:-}" ;;
+        status)   show_status ;;
+        --help|-h)
+            printf 'Usage: %s [install|security|backup [dir]|restore <file>|status]\n' "$0"
+            ;;
+        "") interactive_menu ;;
+        *)  die "Unknown command: $1 (use --help)" ;;
+    esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Journal — Alder &amp; Foundry</title>
+  <meta name="description" content="Technical essays and design field notes by Alder and Foundry on state machines, readable interfaces, and dependable engineering.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Alder &amp; Foundry</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/">Studio</a>
+        <a href="/work/">Selected Work</a>
+        <a href="/journal/" aria-current="page">Journal</a>
+        <a href="/about/">About</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap page-head">
+      <span class="kicker">Studio Journal</span>
+      <h1>Field notes on design systems and durable code.</h1>
+      <p class="lede">Writing forces vague intuition into testable claims. Here we share practical observations collected while auditing real applications and collaborating with product engineering teams.</p>
+    </div>
+
+    <section>
+      <div class="wrap">
+        <article class="article">
+          <span class="meta">Architecture · November 2026</span>
+          <h2>Why small state machines outperform sprawling flag tables</h2>
+          <p>Most complex product bugs begin innocently: a team adds a boolean column like <code>is_verified</code>, then <code>is_suspended</code>, then <code>needs_review</code>. Within six months, sixteen theoretical combinations exist even though only five represent valid business workflows. Replacing parallel flags with one explicit status enum and a small transition table eliminates whole classes of edge-case failures before unit tests even run.</p>
+          <p>When every allowed transition lives in one pure function, code reviewers can verify domain invariants in seconds instead of hunting through five controllers and background workers.</p>
+        </article>
+
+        <article class="article">
+          <span class="meta">Interface Craft · October 2026</span>
+          <h2>Designing readable tables for dense operational tools</h2>
+          <p>Enterprise dashboards frequently fail because designers hide critical numbers behind decorative cards or low-contrast grey text. Operators scanning dozens of server rows or invoice lines need steady vertical alignment, right-aligned tabular numerals, and subtle horizontal rules that guide the eye without visual noise.</p>
+          <p>Before reaching for custom virtualization libraries, measure how clean semantic HTML tables perform with server-side pagination and clear inline filters. Simplicity usually wins both in speed and accessibility.</p>
+        </article>
+
+        <article class="article">
+          <span class="meta">Operations · September 2026</span>
+          <h2>Writing runbooks that help at three in the morning</h2>
+          <p>Long prose paragraphs are nearly impossible to parse during an outage. Effective runbooks open with three observable symptoms, a single read-only verification command, and the exact rollback path if a mitigation fails. Reviewing runbooks quarterly during calm daylight hours ensures every path matches current infrastructure.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>&copy; 2026 Alder &amp; Foundry Studio.</span>
+      <span><a href="/">Studio</a> &middot; <a href="/work/">Work</a> &middot; <a href="/about/">About</a></span>
+    </div>
+  </footer>
+</body>
+</html>
