@@ -21,6 +21,7 @@
   * **UFW с защитой от блокировки SSH** (автоматически определяет активные порты через `SSH_CONNECTION`, `ssh.socket`, `sshd -T`; если не уверен — не включает фаервол автоматически).
   * **Fail2ban** для актуальных SSH-портов.
   * **Автообновления безопасности** (`unattended-upgrades`, `Automatic-Reboot "false"`) + **еженедельная условная перезагрузка по понедельникам в 04:00** (`vit-weekly-reboot.timer`, срабатывает только при наличии `/var/run/reboot-required`).
+* **Режим Relay (`sudo ./install.sh relay`):** лёгкий L4-проброс трафика (`TCP 443` + опционально `UDP 443` для Hysteria2) через Nginx Stream на зарубежный сервер **без панели 3x-ui и без SSL-сертификатов** — идеально для входного VPS в РФ.
 * **Backup & Restore (`lib/backup.sh`):** горячий снимок SQLite + конфиги + сертификаты + сайты с внутренней проверкой `SHA256SUMS` и автоматическим откатом при ошибке `nginx -t`.
 
 ---
@@ -71,10 +72,26 @@ sudo ./install.sh
 ### Итог установки
 Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, настроит Nginx, UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).
 
+### Режим Relay (входной VPS в РФ без панели и без сертификатов)
+
+Если нужно пробрасывать трафик на ваш зарубежный VPS с `3x-ui`:
+
+```bash
+sudo ./install.sh relay
+```
+
+Скрипт спросит IP/домен зарубежного сервера, порты (`443` по умолчанию), нужно ли пробрасывать UDP (для Hysteria2), настроит Nginx Stream + UFW + Fail2ban + ребут по понедельникам в 04:00.
+
+Чтобы релей автоматически появлялся в подписках:
+1. В панели `3x-ui` на **зарубежном** сервере откройте нужный inbound (`VLESS REALITY` / `VLESS XHTTP`) → **External Proxy** → **`+`**.
+2. Укажите `Dest` = IP/домен вашего входного релей-сервера, `Port` = `443`, `Force TLS` = `same` (для REALITY) или `tls` (для XHTTP).
+3. Обновите подписку в клиенте — профиль через релей подтянется автоматически.
+
 ### CLI-команды
 
 ```bash
 sudo ./install.sh install           # Полная интерактивная установка
+sudo ./install.sh relay             # Режим Relay (проброс TCP/UDP без панели и сертификатов)
 sudo ./install.sh security          # Применить UFW + Fail2ban + ребут по понедельникам в 04:00
 sudo ./install.sh backup            # Создать резервную копию в /root/vit-xui-backups/
 sudo ./install.sh restore <file>    # Восстановить из резервной копии
@@ -94,6 +111,7 @@ sudo ./install.sh status            # Проверить состояние се
 │   ├── panel_xui.sh        # 3x-ui, Hysteria2, MTR systemd-сервисы
 │   ├── adguard.sh          # AdGuard Home + DoH / DoT
 │   ├── security.sh         # UFW (защита SSH), Fail2ban, еженедельный ребут (Пн 04:00)
+│   ├── relay.sh            # Режим Relay: L4 TCP/UDP проброс через Nginx Stream
 │   └── backup.sh           # Резервное копирование и восстановление с откатом
 ├── tools/
 │   ├── provision_xui.py    # Конфигурация SQLite БД 3x-ui и генерация VLESS URI

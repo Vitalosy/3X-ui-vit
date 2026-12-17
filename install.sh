@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.0.2}"
+VIT_VERSION="${VIT_VERSION:-v2.1.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,6 +53,8 @@ source "${VIT_SRC_DIR}/lib/adguard.sh"
 source "${VIT_SRC_DIR}/lib/security.sh"
 # shellcheck source=lib/backup.sh
 source "${VIT_SRC_DIR}/lib/backup.sh"
+# shellcheck source=lib/relay.sh
+source "${VIT_SRC_DIR}/lib/relay.sh"
 
 banner() {
     printf '\n%s============================================================%s\n' "${C_CYAN}" "${C_RESET}"
@@ -266,29 +268,35 @@ interactive_menu() {
     while true; do
         banner
         printf '  1. %s\n' "$(t 'Full installation (3x-ui + Nginx + REALITY + XHTTP + Hysteria2 + Cover Sites)' 'Полная установка (3x-ui + Nginx + REALITY + XHTTP + Hysteria2 + Заглушки)')"
-        printf '  2. %s\n' "$(t 'Apply VPS Security (UFW + Fail2ban + Weekly Monday 04:00 Reboot)' 'Настроить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)')"
-        printf '  3. %s\n' "$(t 'Create backup archive' 'Создать резервную копию (Backup)')"
-        printf '  4. %s\n' "$(t 'Restore from backup archive' 'Восстановить из резервной копии (Restore)')"
-        printf '  5. %s\n' "$(t 'Show saved credentials & URIs' 'Показать сохранённые доступы и ссылки')"
-        printf '  6. %s\n' "$(t 'Check services status' 'Проверить статус сервисов')"
+        printf '  2. %s\n' "$(t 'Relay mode (L4 TCP/UDP traffic forwarding, no panel / no SSL certs)' 'Режим Relay (проброс трафика TCP/UDP без панели и сертификатов)')"
+        printf '  3. %s\n' "$(t 'Apply VPS Security (UFW + Fail2ban + Weekly Monday 04:00 Reboot)' 'Настроить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)')"
+        printf '  4. %s\n' "$(t 'Create backup archive' 'Создать резервную копию (Backup)')"
+        printf '  5. %s\n' "$(t 'Restore from backup archive' 'Восстановить из резервной копии (Restore)')"
+        printf '  6. %s\n' "$(t 'Show saved credentials & relay info' 'Показать сохранённые доступы и настройки Relay')"
+        printf '  7. %s\n' "$(t 'Check services status' 'Проверить статус сервисов')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
         IFS= read -r choice || break
         case "$choice" in
             1) run_full_install ;;
-            2) apply_vps_security ;;
-            3) create_backup ;;
-            4)
+            2) run_relay_install ;;
+            3) apply_vps_security ;;
+            4) create_backup ;;
+            5)
                 printf '%s: ' "$(t 'Path to backup .tar.gz' 'Путь к файлу бэкапа .tar.gz')"
                 local bpath=""
                 IFS= read -r bpath || true
                 restore_backup "$bpath"
                 ;;
-            5)
-                if [[ -f "$VIT_CREDS_FILE" ]]; then cat "$VIT_CREDS_FILE"; else log_warn "$(t 'No credentials file found yet.' 'Файл с доступами пока не создан.')"; fi
+            6)
+                if [[ -f "$VIT_CREDS_FILE" ]]; then cat "$VIT_CREDS_FILE"; fi
+                if [[ -f /root/vit-relay-info.txt ]]; then cat /root/vit-relay-info.txt; fi
+                if [[ ! -f "$VIT_CREDS_FILE" && ! -f /root/vit-relay-info.txt ]]; then
+                    log_warn "$(t 'No saved credentials or relay info found yet.' 'Файлы доступов пока не созданы.')"
+                fi
                 ;;
-            6) show_status ;;
+            7) show_status ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -298,12 +306,13 @@ interactive_menu() {
 main() {
     case "${1:-}" in
         install)  run_full_install ;;
+        relay)    run_relay_install ;;
         security) require_root; apply_vps_security ;;
         backup)   require_root; create_backup "${2:-}" ;;
         restore)  require_root; restore_backup "${2:-}" ;;
         status)   show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|security|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|relay|security|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;
