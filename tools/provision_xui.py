@@ -44,6 +44,55 @@ def upsert_setting(cur: sqlite3.Cursor, key: str, value: str) -> None:
         cur.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, value))
 
 
+def _ensure_bt_block_template(cur: sqlite3.Cursor) -> str:
+    """Return xrayTemplateConfig JSON with a BitTorrent -> blackhole routing rule."""
+    cur.execute("SELECT value FROM settings WHERE key = 'xrayTemplateConfig'")
+    row = cur.fetchone()
+    tpl: dict
+    if row and row[0]:
+        try:
+            parsed = json.loads(row[0])
+            tpl = parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            tpl = {}
+    else:
+        tpl = {}
+
+    if "log" not in tpl:
+        tpl["log"] = {"loglevel": "warning"}
+    if not tpl.get("outbounds"):
+        tpl["outbounds"] = [
+            {"protocol": "freedom", "tag": "direct"},
+            {"protocol": "blackhole", "tag": "blocked"},
+        ]
+
+    # Reuse existing blackhole outbound tag if present
+    block_tag = "blocked"
+    for ob in tpl["outbounds"]:
+        if isinstance(ob, dict) and ob.get("protocol") == "blackhole" and ob.get("tag"):
+            block_tag = ob["tag"]
+            break
+    else:
+        tpl["outbounds"].append({"protocol": "blackhole", "tag": block_tag})
+
+    routing = tpl.setdefault("routing", {})
+    routing.setdefault("domainStrategy", "IPIfNonMatch")
+    rules = routing.setdefault("rules", [])
+    has_bt = any(
+        isinstance(r, dict) and "bittorrent" in (r.get("protocol") or [])
+        for r in rules
+    )
+    if not has_bt:
+        rules.append(
+            {
+                "type": "field",
+                "protocol": ["bittorrent"],
+                "outboundTag": block_tag,
+            }
+        )
+    return json.dumps(tpl, indent=2)
+
+
 def provision(cfg: dict) -> dict:
     db_path = cfg["db_path"]
     xray_bin = cfg["xray_bin"]
@@ -58,6 +107,14 @@ def provision(cfg: dict) -> dict:
     xhttp_port = int(cfg["xhttp_port"])
     xhttp_path = cfg["xhttp_path"].strip("/")
     client_email = cfg.get("client_email", "vit-main")
+    reality_flow = cfg.get("reality_flow", "xtls-rprx-vision")
+    if reality_flow not in ("xtls-rprx-vision", "xtls-rprx-vision-udp443"):
+        raise ValueError(f"Unsupported reality_flow: {reality_flow!r}")
+    xhttp_mode = cfg.get("xhttp_mode", "auto")
+    if xhttp_mode not in ("auto", "packet-up", "stream-up", "stream-one"):
+        raise ValueError(f"Unsupported xhttp_mode: {xhttp_mode!r}")
+    xhttp_xmux = bool(cfg.get("xhttp_xmux", True))
+    block_bittorrent = bool(cfg.get("block_bittorrent", True))
 
     priv_key, pub_key = generate_x25519(xray_bin)
     client_uuid_reality = str(uuid.uuid4())
@@ -70,7 +127,7 @@ def provision(cfg: dict) -> dict:
             "clients": [
                 {
                     "id": client_uuid_reality,
-                    "flow": "xtls-rprx-vision",
+                    "flow": reality_flow,
                     "email": f"{client_email}-reality",
                     "limitIp": 0,
                     "totalGB": 0,
@@ -144,6 +201,29 @@ def provision(cfg: dict) -> dict:
         separators=(",", ":"),
     )
 
+    xhttp_settings_obj: dict = {
+        "path": f"/{xhttp_path}",
+        "host": panel_domain,
+        "mode": xhttp_mode,
+        "xPaddingBytes": "100-1000",
+    }
+    if xhttp_mode == "packet-up":
+        xhttp_settings_obj.update(
+            {
+                "scMaxEachPostBytes": 500000,
+                "scMinPostsIntervalMs": "10-50",
+                "scMaxBufferedPosts": 30,
+            }
+        )
+    if xhttp_xmux:
+        xhttp_settings_obj["xmux"] = {
+            "maxConcurrency": "16-32",
+            "maxConnections": 0,
+            "cMaxReuseTimes": "64-128",
+            "hMaxRequestTimes": "600-900",
+            "hMaxReusableSecs": "1800-3000",
+        }
+
     xhttp_stream_json = json.dumps(
         {
             "network": "xhttp",
@@ -156,11 +236,7 @@ def provision(cfg: dict) -> dict:
                     "remark": "XHTTP",
                 }
             ],
-            "xhttpSettings": {
-                "path": f"/{xhttp_path}",
-                "host": panel_domain,
-                "mode": "auto",
-            },
+            "xhttpSettings": xhttp_settings_obj,
         },
         separators=(",", ":"),
     )
@@ -193,6 +269,9 @@ def provision(cfg: dict) -> dict:
             }
             for k, v in settings_map.items():
                 upsert_setting(cur, k, v)
+
+            if block_bittorrent:
+                upsert_setting(cur, "xrayTemplateConfig", _ensure_bt_block_template(cur))
 
             # Remove previous vit-managed inbounds cleanly if re-provisioning
             cur.execute(
@@ -266,7 +345,7 @@ def provision(cfg: dict) -> dict:
             "sni": reality_domain,
             "sid": short_id,
             "spx": "/",
-            "flow": "xtls-rprx-vision",
+            "flow": reality_flow,
         }
     )
     xhttp_q = urllib.parse.urlencode(
@@ -276,7 +355,7 @@ def provision(cfg: dict) -> dict:
             "sni": panel_domain,
             "host": panel_domain,
             "path": f"/{xhttp_path}",
-            "mode": "auto",
+            "mode": xhttp_mode,
             "fp": "chrome",
         }
     )
@@ -285,6 +364,8 @@ def provision(cfg: dict) -> dict:
         "sub_id": sub_id,
         "public_key": pub_key,
         "short_id": short_id,
+        "reality_flow": reality_flow,
+        "xhttp_mode": xhttp_mode,
         "vless_reality_uri": f"vless://{client_uuid_reality}@{reality_domain}:443?{reality_q}#vit-reality",
         "vless_xhttp_uri": f"vless://{client_uuid_xhttp}@{panel_domain}:443?{xhttp_q}#vit-xhttp",
     }

@@ -118,6 +118,10 @@ print(json.dumps({
     "xhttp_port": int(os.environ["XHTTP_PORT"]),
     "xhttp_path": os.environ["XHTTP_PATH"],
     "client_email": os.environ.get("CLIENT_NAME", "vit-main"),
+    "reality_flow": os.environ.get("REALITY_FLOW", "xtls-rprx-vision"),
+    "xhttp_mode": os.environ.get("XHTTP_MODE", "auto"),
+    "xhttp_xmux": os.environ.get("XHTTP_XMUX", "y") == "y",
+    "block_bittorrent": os.environ.get("BLOCK_BITTORRENT", "y") == "y",
 }))
 PY
     )"
@@ -165,6 +169,19 @@ PY
     download_verified "$download_url" "${tmp_dir}/hysteria" "$api_sha"
     install -m 0755 -o root -g root "${tmp_dir}/hysteria" /usr/local/bin/hysteria
 
+    local obfs_block="" obfs_query=""
+    if [[ -n "${HY2_OBFS_PASSWORD:-}" ]]; then
+        obfs_block="$(cat <<OBFS
+
+obfs:
+  type: salamander
+  salamander:
+    password: ${HY2_OBFS_PASSWORD}
+OBFS
+)"
+        obfs_query="&obfs=salamander&obfs-password=${HY2_OBFS_PASSWORD}"
+    fi
+
     mkdir -p -m 0750 /etc/hysteria2
     cat > /etc/hysteria2/config.yaml <<EOF
 # Managed by 3X-ui-vit — Hysteria2 server (UDP 443)
@@ -173,10 +190,11 @@ listen: :443
 tls:
   cert: /etc/letsencrypt/live/${REALITY_DOMAIN}/fullchain.pem
   key: /etc/letsencrypt/live/${REALITY_DOMAIN}/privkey.pem
+  sniGuard: dns-san
 
 auth:
   type: password
-  password: ${HY2_PASSWORD}
+  password: ${HY2_PASSWORD}${obfs_block}
 
 masquerade:
   type: proxy
@@ -209,8 +227,33 @@ EOF
     systemctl restart vit-hysteria2
     sleep 2
     systemctl is-active --quiet vit-hysteria2 || die "vit-hysteria2 failed to start."
-    HY2_URI="hysteria2://${HY2_PASSWORD}@${REALITY_DOMAIN}:443/?sni=${REALITY_DOMAIN}#vit-hysteria2"
+    HY2_URI="hysteria2://${HY2_PASSWORD}@${REALITY_DOMAIN}:443/?sni=${REALITY_DOMAIN}${obfs_query}#vit-hysteria2"
     log_ok "$(t "Hysteria2 ${tag} active on UDP 443." "Hysteria2 ${tag} запущен на UDP 443.")"
+}
+
+update_geo_databases() {
+    local bin_dir="/usr/local/x-ui/bin" tmp_dir
+    [[ -d "$bin_dir" ]] || die "$(t '3x-ui bin directory not found.' 'Каталог /usr/local/x-ui/bin не найден.')"
+    tmp_dir="$(mktemp -d /tmp/vit-geo.XXXXXX)"
+    chmod 0700 "$tmp_dir"
+    trap 'rm -rf -- "${tmp_dir:-}"' RETURN
+
+    log_info "$(t 'Updating GeoIP and GeoSite databases (Loyalsoldier/v2ray-rules-dat)...' \
+                  'Обновление баз GeoIP и GeoSite (Loyalsoldier/v2ray-rules-dat)...')"
+    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 120 \
+        "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat" \
+        -o "${tmp_dir}/geoip.dat" || die "Failed to download geoip.dat"
+    curl --proto '=https' --tlsv1.2 -fLsS --retry 3 --connect-timeout 15 --max-time 120 \
+        "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat" \
+        -o "${tmp_dir}/geosite.dat" || die "Failed to download geosite.dat"
+
+    install -m 0644 "${tmp_dir}/geoip.dat" "${bin_dir}/geoip.dat"
+    install -m 0644 "${tmp_dir}/geosite.dat" "${bin_dir}/geosite.dat"
+
+    if systemctl is-active --quiet x-ui; then
+        systemctl restart x-ui
+    fi
+    log_ok "$(t 'GeoIP / GeoSite updated.' 'Базы GeoIP / GeoSite обновлены.')"
 }
 
 install_mtr_backend() {

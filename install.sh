@@ -117,11 +117,31 @@ run_full_install() {
     ENABLE_HYSTERIA2="n"
     prompt_yn "$(t 'Enable Hysteria2 (UDP 443)?' 'Включить Hysteria2 (UDP 443)?')" "y" && ENABLE_HYSTERIA2="y"
 
+    REALITY_FLOW="xtls-rprx-vision"
+    if prompt_yn "$(t 'Allow UDP 443 (QUIC) through REALITY (xtls-rprx-vision-udp443)?' 'Разрешить UDP 443 (QUIC) через REALITY (xtls-rprx-vision-udp443)?')" "n"; then
+        REALITY_FLOW="xtls-rprx-vision-udp443"
+    fi
+
+    XHTTP_MODE="auto"
+    if prompt_yn "$(t 'Use XHTTP packet-up mode (better for mobile DPI)?' 'Включить режим XHTTP packet-up (лучше против мобильного DPI)?')" "n"; then
+        XHTTP_MODE="packet-up"
+    fi
+
+    ENABLE_HY2_OBFS="n"
+    ENABLE_HY2_PORT_HOPPING="n"
+    if [[ "$ENABLE_HYSTERIA2" == "y" ]]; then
+        prompt_yn "$(t 'Enable Hysteria2 Salamander obfuscation?' 'Включить обфускацию Salamander для Hysteria2?')" "n" && ENABLE_HY2_OBFS="y"
+        prompt_yn "$(t 'Enable Hysteria2 UDP Port Hopping (20000-50000 -> 443)?' 'Включить UDP Port Hopping для Hysteria2 (20000-50000 -> 443)?')" "n" && ENABLE_HY2_PORT_HOPPING="y"
+    fi
+
     ENABLE_ADGUARD="n"
     prompt_yn "$(t 'Install AdGuard Home (DoH + DoT)?' 'Установить AdGuard Home (DoH + DoT)?')" "n" && ENABLE_ADGUARD="y"
 
+    ENABLE_SWAP="n"
+    prompt_yn "$(t 'Create 2 GB swap file if missing (good for small VPS)?' 'Создать swap-файл 2 ГБ, если его нет (для небольших VPS)?')" "n" && ENABLE_SWAP="y"
+
     ENABLE_SECURITY="n"
-    prompt_yn "$(t 'Enable VPS Security (UFW + Fail2ban + weekly Monday 04:00 reboot)?' 'Включить VPS Security (UFW + Fail2ban + ребут по понедельникам в 04:00)?')" "y" && ENABLE_SECURITY="y"
+    prompt_yn "$(t 'Enable VPS Security (UFW + Fail2ban + BBR + weekly Monday 04:00 reboot)?' 'Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)?')" "y" && ENABLE_SECURITY="y"
 
     if [[ "$ENABLE_OS_UPGRADE" == "y" ]]; then
         apt_upgrade_system
@@ -148,6 +168,8 @@ run_full_install() {
     XHTTP_PATH="$(rand_hex 10)"
     DIAG_PATH="$(rand_hex 10)"
     HY2_PASSWORD="$(rand_alnum 24)"
+    HY2_OBFS_PASSWORD=""
+    [[ "$ENABLE_HY2_OBFS" == "y" ]] && HY2_OBFS_PASSWORD="$(rand_alnum 20)"
     AGH_USER="agh_$(rand_hex 3)"
     AGH_PASS="$(rand_alnum 18)"
     AGH_PATH="$(rand_hex 10)"
@@ -155,6 +177,8 @@ run_full_install() {
 
     export PANEL_DOMAIN REALITY_DOMAIN PANEL_PORT PANEL_PATH PANEL_USER PANEL_PASS
     export SUB_PORT SUB_PATH REALITY_PORT REALITY_COVER_PORT XHTTP_PORT XHTTP_PATH
+    export REALITY_FLOW XHTTP_MODE HY2_OBFS_PASSWORD
+    export XHTTP_XMUX="y" BLOCK_BITTORRENT="y"
 
     deploy_cover_sites
     configure_nginx_base
@@ -169,8 +193,18 @@ run_full_install() {
     install_adguard_home
     render_nginx_stack
 
+    if [[ "$ENABLE_SWAP" == "y" ]]; then
+        ensure_swap_file
+    fi
+
     if [[ "$ENABLE_SECURITY" == "y" ]]; then
         apply_vps_security
+    else
+        enable_tcp_bbr
+    fi
+
+    if [[ "$ENABLE_HYSTERIA2" == "y" && "$ENABLE_HY2_PORT_HOPPING" == "y" ]]; then
+        setup_hysteria2_port_hopping
     fi
 
     # Persist structured state
@@ -191,7 +225,12 @@ print(json.dumps({
     "sub_path": "${SUB_PATH}",
     "xhttp_path": "${XHTTP_PATH}",
     "diag_path": "${DIAG_PATH}",
+    "reality_flow": "${REALITY_FLOW}",
+    "xhttp_mode": "${XHTTP_MODE}",
     "hysteria2": "${ENABLE_HYSTERIA2}" == "y",
+    "hysteria2_obfs": "${ENABLE_HY2_OBFS}" == "y",
+    "hysteria2_port_hopping": "${ENABLE_HY2_PORT_HOPPING}" == "y",
+    "swap": "${ENABLE_SWAP}" == "y",
     "adguard": "${ENABLE_ADGUARD}" == "y",
     "agh_web_port": ${AGH_WEB_PORT},
     "agh_path": "${AGH_PATH}",
@@ -274,6 +313,7 @@ interactive_menu() {
         printf '  5. %s\n' "$(t 'Restore from backup archive' 'Восстановить из резервной копии (Restore)')"
         printf '  6. %s\n' "$(t 'Show saved credentials & relay info' 'Показать сохранённые доступы и настройки Relay')"
         printf '  7. %s\n' "$(t 'Check services status' 'Проверить статус сервисов')"
+        printf '  8. %s\n' "$(t 'Update GeoIP / GeoSite databases' 'Обновить базы GeoIP / GeoSite')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
@@ -297,6 +337,7 @@ interactive_menu() {
                 fi
                 ;;
             7) show_status ;;
+            8) update_geo_databases ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -308,11 +349,12 @@ main() {
         install)  run_full_install ;;
         relay)    run_relay_install ;;
         security) require_root; apply_vps_security ;;
-        backup)   require_root; create_backup "${2:-}" ;;
-        restore)  require_root; restore_backup "${2:-}" ;;
-        status)   show_status ;;
+        backup)     require_root; create_backup "${2:-}" ;;
+        restore)    require_root; restore_backup "${2:-}" ;;
+        update-geo) require_root; update_geo_databases ;;
+        status)     show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|relay|security|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|relay|security|update-geo|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;

@@ -10,14 +10,15 @@
 
 * **Неинтерактивное обновление ОС при установке (`apt upgrade`):** по умолчанию (`[Y/n]`) обновляет пакеты Ubuntu/Debian перед установкой с `DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=a` и `--force-confold` (не зависает на интерактивных вопросах).
 * **Nginx SNI-маршрутизатор (TCP 443):** единый порт 443 с `ssl_preread`, разделяющий трафик между REALITY, панелью 3x-ui, подписками, XHTTP и сайтами-заглушками без двойного TLS.
-* **3x-ui + Xray-core (`MHSanaei/3x-ui`):** загрузка официального релиза с проверкой SHA-256, автоматическое создание inbound-ов **VLESS REALITY** (`xtls-rprx-vision`) и **VLESS XHTTP** с готовыми клиентскими ссылками и подпиской.
-* **Hysteria2 (UDP 443, `apernet/hysteria`):** официальный бинарник с проверкой SHA-256, TLS-сертификатом Let's Encrypt и маскировкой (`masquerade`) под локальный сайт-заглушку.
+* **3x-ui + Xray-core (`MHSanaei/3x-ui`):** загрузка официального релиза с проверкой SHA-256, автоматическое создание inbound-ов **VLESS REALITY** (`xtls-rprx-vision` или опционально `xtls-rprx-vision-udp443`) и **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI), а также **автоблокировка BitTorrent** в правилах маршрутизации (`xrayTemplateConfig`).
+* **Hysteria2 (UDP 443, `apernet/hysteria`):** официальный бинарник с проверкой SHA-256, TLS-сертификатом Let's Encrypt, `sniGuard: dns-san`, маскировкой (`masquerade`) под локальный сайт-заглушку, опциональной обфускацией **Salamander** и **UDP Port Hopping (`20000:50000 → 443`)**.
 * **AdGuard Home (опционально):** проверка по `checksums.txt`, привязка веб-интерфейса на `127.0.0.1` за секретным путём Nginx, поддержка **DNS-over-HTTPS (`/dns-query`)** и **DNS-over-TLS (`853/tcp`)**.
 * **Два собственных статических сайта-заглушки (EN, без внешних зависимостей):**
   * Панель (`sites/panel/`) — **Kestrel Cloud** (SaaS / DevOps-платформа).
   * REALITY / Hysteria2 (`sites/reality/`) — **Alder & Foundry** (студия разработки и технический блог).
 * **Изолированная диагностика MTR (`tools/mtr_backend.py`):** запускается под отдельным пользователем `vit-mtr`, слушает строго `127.0.0.1`, валидирует публичный IP, поддерживает `1–100` пакетов, ограничивает частоту запросов и очищает старые записи из памяти.
-* **VPS Security (`lib/security.sh`):**
+* **VPS Security & Tuning (`lib/security.sh`):**
+  * **TCP BBR (`fq` + `bbr`)** через `/etc/sysctl.d/99-vit-bbr.conf` и опциональный **Swap 2 ГБ**.
   * **UFW с защитой от блокировки SSH** (автоматически определяет активные порты через `SSH_CONNECTION`, `ssh.socket`, `sshd -T`; если не уверен — не включает фаервол автоматически).
   * **Fail2ban** для актуальных SSH-портов.
   * **Автообновления безопасности** (`unattended-upgrades`, `Automatic-Reboot "false"`) + **еженедельная условная перезагрузка по понедельникам в 04:00** (`vit-weekly-reboot.timer`, срабатывает только при наличии `/var/run/reboot-required`).
@@ -92,11 +93,17 @@ sudo ./install.sh relay
 ```bash
 sudo ./install.sh install           # Полная интерактивная установка
 sudo ./install.sh relay             # Режим Relay (проброс TCP/UDP без панели и сертификатов)
-sudo ./install.sh security          # Применить UFW + Fail2ban + ребут по понедельникам в 04:00
+sudo ./install.sh security          # Применить UFW + Fail2ban + BBR + ребут по понедельникам в 04:00
+sudo ./install.sh update-geo        # Обновить базы GeoIP / GeoSite (Loyalsoldier)
 sudo ./install.sh backup            # Создать резервную копию в /root/vit-xui-backups/
 sudo ./install.sh restore <file>    # Восстановить из резервной копии
 sudo ./install.sh status            # Проверить состояние сервисов
 ```
+
+### Полезные настройки после установки (в панели 3x-ui)
+* **Cloudflare CDN (резервный канал):** если нужно скрыть IP VPS за «оранжевым облаком», добавьте отдельный inbound (WS / XHTTP / gRPC + TLS) на одном из HTTPS-портов Cloudflare (`2053`, `2083`, `2087`, `2096`, `8443`).
+* **Встроенный WARP (анти-капча для ChatGPT / Google / Netflix):** *Xray Configs → Basics → WARP → Create*, затем направьте нужные `geosite:*` в outbound `warp`.
+* **Автобэкап в Telegram-бота:** *Panel Settings → Telegram Bot* (токен от `@BotFather` + ваш `Chat ID` для получения `x-ui.db` по расписанию).
 
 ---
 

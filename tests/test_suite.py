@@ -120,6 +120,78 @@ class TestProvisionXui(unittest.TestCase):
                 self.assertEqual(settings["webListen"], "127.0.0.1")
                 self.assertEqual(settings["webBasePath"], "/secretpanel/")
                 self.assertEqual(settings["subURI"], "https://panel.example.com/secretsub/")
+                # XHTTP hardening (xPaddingBytes + xmux)
+                xhttp_stream = json.loads(
+                    conn.execute(
+                        "SELECT stream_settings FROM inbounds WHERE tag = 'vit-vless-xhttp'"
+                    ).fetchone()[0]
+                )
+                self.assertEqual(xhttp_stream["xhttpSettings"]["xPaddingBytes"], "100-1000")
+                self.assertIn("xmux", xhttp_stream["xhttpSettings"])
+                # BitTorrent routing block template
+                tpl = json.loads(settings["xrayTemplateConfig"])
+                self.assertTrue(
+                    any("bittorrent" in (r.get("protocol") or []) for r in tpl["routing"]["rules"])
+                )
+            finally:
+                conn.close()
+
+    def test_provision_packet_up_and_udp443_flow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "x-ui.db"
+            conn = sqlite3.connect(db)
+            try:
+                with conn:
+                    conn.execute("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, value TEXT)")
+                    conn.execute(
+                        """CREATE TABLE inbounds (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            user_id INTEGER, up INTEGER, down INTEGER, total INTEGER,
+                            remark TEXT, enable INTEGER, expiry_time INTEGER,
+                            listen TEXT, port INTEGER, protocol TEXT,
+                            settings TEXT, stream_settings TEXT, tag TEXT, sniffing TEXT
+                        )"""
+                    )
+            finally:
+                conn.close()
+            orig_gen = provision_xui.generate_x25519
+            provision_xui.generate_x25519 = lambda _bin: ("mockPrivKey123", "mockPubKey456")
+            try:
+                res = provision_xui.provision(
+                    {
+                        "db_path": str(db),
+                        "xray_bin": "/bin/true",
+                        "panel_domain": "panel.example.com",
+                        "reality_domain": "edge.example.com",
+                        "panel_port": 25001,
+                        "panel_path": "secretpanel",
+                        "sub_port": 25002,
+                        "sub_path": "secretsub",
+                        "reality_port": 25003,
+                        "reality_cover_port": 25004,
+                        "xhttp_port": 25005,
+                        "xhttp_path": "secretxhttp",
+                        "reality_flow": "xtls-rprx-vision-udp443",
+                        "xhttp_mode": "packet-up",
+                    }
+                )
+            finally:
+                provision_xui.generate_x25519 = orig_gen
+
+            self.assertIn("flow=xtls-rprx-vision-udp443", res["vless_reality_uri"])
+            self.assertIn("mode=packet-up", res["vless_xhttp_uri"])
+            conn = sqlite3.connect(db)
+            try:
+                xhttp_stream = json.loads(
+                    conn.execute(
+                        "SELECT stream_settings FROM inbounds WHERE tag = 'vit-vless-xhttp'"
+                    ).fetchone()[0]
+                )
+                xs = xhttp_stream["xhttpSettings"]
+                self.assertEqual(xs["mode"], "packet-up")
+                self.assertEqual(xs["scMaxEachPostBytes"], 500000)
+                self.assertEqual(xs["scMinPostsIntervalMs"], "10-50")
+                self.assertEqual(xs["scMaxBufferedPosts"], 30)
             finally:
                 conn.close()
 

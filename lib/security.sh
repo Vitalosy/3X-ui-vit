@@ -162,7 +162,56 @@ EOF
                 'Обновления безопасности включены; перезагрузка при необходимости — каждый понедельник в 04:00.')"
 }
 
+enable_tcp_bbr() {
+    log_info "$(t 'Enabling TCP BBR congestion control...' 'Включение алгоритма TCP BBR...')"
+    cat > /etc/sysctl.d/99-vit-bbr.conf <<'EOF'
+# Managed by 3X-ui-vit
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+EOF
+    chmod 0644 /etc/sysctl.d/99-vit-bbr.conf
+    sysctl -p /etc/sysctl.d/99-vit-bbr.conf >/dev/null 2>&1 || sysctl --system >/dev/null 2>&1 || true
+    log_ok "$(t 'TCP BBR enabled.' 'TCP BBR включён.')"
+}
+
+ensure_swap_file() {
+    local swap_kb
+    swap_kb="$(awk '/SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+    if [[ "${swap_kb:-0}" -ge 524288 ]]; then
+        log_ok "$(t 'Swap already configured, skipping.' 'Swap уже настроен, пропуск.')"
+        return 0
+    fi
+    log_info "$(t 'Creating 2 GB swap file (/swapfile)...' 'Создание swap-файла 2 ГБ (/swapfile)...')"
+    if [[ ! -f /swapfile ]]; then
+        fallocate -l 2G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+        chmod 0600 /swapfile
+        mkswap /swapfile >/dev/null
+    fi
+    swapon /swapfile 2>/dev/null || true
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    log_ok "$(t '2 GB swap file active.' 'Swap-файл 2 ГБ активен.')"
+}
+
+setup_hysteria2_port_hopping() {
+    log_info "$(t 'Configuring UDP Port Hopping (20000-50000 -> 443) for Hysteria2...' \
+                  'Настройка UDP Port Hopping (20000-50000 -> 443) для Hysteria2...')"
+    if command -v iptables >/dev/null 2>&1; then
+        iptables -t nat -C PREROUTING -p udp --dport 20000:50000 -j REDIRECT --to-ports 443 2>/dev/null \
+            || iptables -t nat -A PREROUTING -p udp --dport 20000:50000 -j REDIRECT --to-ports 443
+    fi
+    if command -v ip6tables >/dev/null 2>&1; then
+        ip6tables -t nat -C PREROUTING -p udp --dport 20000:50000 -j REDIRECT --to-ports 443 2>/dev/null \
+            || ip6tables -t nat -A PREROUTING -p udp --dport 20000:50000 -j REDIRECT --to-ports 443 2>/dev/null || true
+    fi
+    if command -v ufw >/dev/null 2>&1; then
+        ufw allow 20000:50000/udp comment "Hysteria2 Port Hopping (3X-ui-vit)" >/dev/null || true
+    fi
+    log_ok "$(t 'Hysteria2 UDP Port Hopping enabled (20000-50000 -> 443).' \
+                'UDP Port Hopping для Hysteria2 включён (20000-50000 -> 443).')"
+}
+
 apply_vps_security() {
+    enable_tcp_bbr
     setup_ufw_safe
     setup_fail2ban
     setup_auto_updates_weekly_reboot
