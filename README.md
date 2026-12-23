@@ -2,6 +2,7 @@
 
 Самостоятельный, чистый и модульный установщик прокси-стека для собственного VPS на **Ubuntu 24.04 / 26.04** и **Debian 13**.
 
+> **English documentation:** [README.en.md](README.en.md)  
 > **Лицензия:** [MIT License](LICENSE) — **Copyright (c) 2026 Vitalosy**
 
 ---

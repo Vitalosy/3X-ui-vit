@@ -1,0 +1,103 @@
+# 3X-ui-vit
+
+Clean, modular, self-hosted proxy stack installer for Ubuntu 24.04 / 26.04 and Debian 13 VPS servers.
+
+> **Russian documentation:** [README.md](README.md)  
+> **License:** [MIT License](LICENSE) — **Copyright (c) 2026 Vitalosy**
+
+---
+
+## Architecture
+
+Everything shares a single public `TCP 443` entry point using Nginx `ssl_preread` SNI routing (no double TLS overhead), alongside optional `UDP 443` for Hysteria2 and `TCP 853` for DNS-over-TLS.
+
+```text
+Internet
+  │
+  ├── TCP 443 ──► Nginx stream (ssl_preread SNI router)
+  │                 ├── REALITY_DOMAIN ──► Xray VLESS REALITY (127.0.0.1)
+  │                 │                        └── fallback ──► Decoy site (Alder & Foundry)
+  │                 └── PANEL_DOMAIN ────► Nginx TLS/HTTP2 (127.0.0.1)
+  │                                          ├── /<panel-path>/ ──► 3x-ui Panel
+  │                                          ├── /<sub-path>/   ──► Subscriptions
+  │                                          ├── XHTTP route    ──► Xray VLESS XHTTP
+  │                                          ├── /api/          ──► Isolated MTR backend
+  │                                          ├── /dns-query     ──► AdGuard Home DoH (optional)
+  │                                          └── /              ──► Decoy site (Kestrel Cloud)
+  │
+  ├── UDP 443 ──► Hysteria2 (optional Salamander + port hopping 20000:50000 → 443)
+  └── TCP 853 ──► AdGuard Home DoT (optional)
+```
+
+---
+
+## Features
+
+- **Nginx SNI Router (`lib/nginx_tls.sh`):** Single TCP 443 entry point with `ssl_preread` separating REALITY, 3x-ui panel, subscriptions, XHTTP, MTR diagnostics, and static decoy sites without double TLS.
+- **3x-ui + Xray-core (`lib/panel_xui.sh`, `tools/provision_xui.py`):** Verifies official release binaries via SHA-256 and provisions **VLESS REALITY** (`xtls-rprx-vision` / optional `udp443`) and **VLESS XHTTP** (`xPaddingBytes`, `xmux`, optional `packet-up` mode), plus BitTorrent blocking in routing rules.
+- **Hysteria2 (UDP 443):** Official binary verified via SHA-256, Let's Encrypt TLS, `sniGuard: dns-san`, masquerade decoy site, optional Salamander obfuscation, and UDP port hopping (`20000:50000 → 443`).
+- **AdGuard Home (`lib/adguard.sh`, optional):** Verified via `checksums.txt`, bound to `127.0.0.1` behind a secret Nginx path, with DoH (`/dns-query`) and DoT (`853/tcp`).
+- **Built-in Static Decoy Sites (`sites/`):** Zero external dependencies — **Kestrel Cloud** (panel domain) and **Alder & Foundry** (REALITY / Hysteria2 domain).
+- **Isolated MTR Diagnostics (`tools/mtr_backend.py`):** Runs under a dedicated `vit-mtr` user, listens strictly on `127.0.0.1`, validates public IPs, limits count (`1–100`), rate-limits requests, and cleans stale entries.
+- **Defensive VPS Hardening (`lib/security.sh`):**
+  - TCP BBR (`fq` + `bbr`) and optional 2 GB swap.
+  - UFW with SSH-lockout protection (detects active ports via `SSH_CONNECTION`, `ssh.socket`, and `sshd -T`; refuses to auto-enable when ambiguous).
+  - Fail2ban aligned to detected SSH ports.
+  - `unattended-upgrades` + conditional weekly reboot timer (`vit-weekly-reboot.timer`, Mondays 04:00 only if `/var/run/reboot-required` exists).
+- **Lightweight L4 Relay Mode (`lib/relay.sh`):** `sudo ./install.sh relay` — pure Nginx Stream forwarding (`TCP 443` + optional `UDP 443`) with no panel and no SSL certificates.
+- **Safe Backup & Restore (`lib/backup.sh`):** Hot SQLite snapshot + configs + certificates + decoy sites, verified with `SHA256SUMS` and automatic rollback if `nginx -t` fails.
+
+---
+
+## Quick Install
+
+### From latest release (with SHA-256 verification)
+
+```bash
+curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh
+curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh.sha256
+sha256sum -c install.sh.sha256
+chmod +x install.sh
+sudo ./install.sh
+```
+
+### From `main`
+
+```bash
+curl -4 -fLSO https://raw.githubusercontent.com/Vitalosy/3X-ui-vit/main/install.sh
+chmod +x install.sh
+sudo ./install.sh
+```
+
+---
+
+## Prerequisites
+
+- Fresh **Ubuntu 24.04 / 26.04** or **Debian 13** VPS
+- Two different domains (or subdomains) with **A records** pointing to your VPS IP
+  - If using Cloudflare, set both records to **DNS only (grey cloud)** so Let's Encrypt and VLESS REALITY work correctly.
+
+Credentials and generated connection links (`Panel URL`, subscriptions, `vless://`, `hysteria2://`) are saved to `/root/vit-xui-credentials.txt` (`chmod 600`).
+
+---
+
+## Repository Structure
+
+```text
+├── install.sh              # Main interactive entrypoint (full / relay / menus)
+├── lib/
+│   ├── common.sh           # Shared helpers & checks
+│   ├── nginx_tls.sh        # Nginx SNI router, TLS, reverse proxy
+│   ├── panel_xui.sh        # 3x-ui & Xray-core installation
+│   ├── adguard.sh          # Optional AdGuard Home (DoH/DoT)
+│   ├── security.sh         # BBR, UFW, Fail2ban, unattended-upgrades
+│   ├── backup.sh           # Hot backup & restore with rollback
+│   └── relay.sh            # L4 relay mode
+├── tools/
+│   ├── provision_xui.py    # Automated inbound/routing provisioning
+│   ├── mtr_backend.py      # Isolated localhost MTR diagnostics API
+│   └── verify_cover.py     # Decoy site verification helper
+├── sites/                  # Static decoy sites (panel & reality)
+└── tests/
+    └── test_suite.py       # Automated tests
+```
