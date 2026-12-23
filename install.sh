@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.2.2}"
+VIT_VERSION="${VIT_VERSION:-v2.3.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -115,7 +115,11 @@ run_full_install() {
     prompt_yn "$(t 'Upgrade OS packages before installation (apt upgrade)?' 'Обновить пакеты системы перед установкой (apt upgrade)?')" "y" && ENABLE_OS_UPGRADE="y"
 
     ENABLE_HYSTERIA2="n"
-    prompt_yn "$(t 'Enable Hysteria2 (UDP 443)?' 'Включить Hysteria2 (UDP 443)?')" "y" && ENABLE_HYSTERIA2="y"
+    prompt_yn "$(t 'Enable Hysteria2 (UDP 443, inside 3x-ui inbounds)?' 'Включить Hysteria2 (UDP 443, внутри инбаундов 3x-ui)?')" "y" && ENABLE_HYSTERIA2="y"
+
+    ENABLE_AMNEZIAWG="n"
+    AWG_PORT="51820"
+    prompt_yn "$(t 'Enable AmneziaWG 3.1 (UDP 51820, inside 3x-ui inbounds)?' 'Включить AmneziaWG 3.1 (UDP 51820, внутри инбаундов 3x-ui)?')" "y" && ENABLE_AMNEZIAWG="y"
 
     REALITY_FLOW="xtls-rprx-vision"
     if prompt_yn "$(t 'Allow UDP 443 (QUIC) through REALITY (xtls-rprx-vision-udp443)?' 'Разрешить UDP 443 (QUIC) через REALITY (xtls-rprx-vision-udp443)?')" "n"; then
@@ -130,7 +134,7 @@ run_full_install() {
     ENABLE_HY2_OBFS="n"
     ENABLE_HY2_PORT_HOPPING="n"
     if [[ "$ENABLE_HYSTERIA2" == "y" ]]; then
-        prompt_yn "$(t 'Enable Hysteria2 Salamander obfuscation?' 'Включить обфускацию Salamander для Hysteria2?')" "n" && ENABLE_HY2_OBFS="y"
+        prompt_yn "$(t 'Enable Hysteria2 Salamander obfuscation (uses standalone service)?' 'Включить обфускацию Salamander для Hysteria2 (отдельный сервис)?')" "n" && ENABLE_HY2_OBFS="y"
         prompt_yn "$(t 'Enable Hysteria2 UDP Port Hopping (20000-50000 -> 443)?' 'Включить UDP Port Hopping для Hysteria2 (20000-50000 -> 443)?')" "n" && ENABLE_HY2_PORT_HOPPING="y"
     fi
 
@@ -174,10 +178,12 @@ run_full_install() {
     AGH_PASS="$(rand_alnum 18)"
     AGH_PATH="$(rand_hex 10)"
     HY2_URI=""
+    AWG_PUBLIC_KEY=""
 
     export PANEL_DOMAIN REALITY_DOMAIN PANEL_PORT PANEL_PATH PANEL_USER PANEL_PASS
     export SUB_PORT SUB_PATH REALITY_PORT REALITY_COVER_PORT XHTTP_PORT XHTTP_PATH
-    export REALITY_FLOW XHTTP_MODE HY2_OBFS_PASSWORD
+    export REALITY_FLOW XHTTP_MODE HY2_PASSWORD HY2_OBFS_PASSWORD
+    export ENABLE_HYSTERIA2 ENABLE_AMNEZIAWG AWG_PORT
     export XHTTP_XMUX="y" BLOCK_BITTORRENT="y"
 
     deploy_cover_sites
@@ -230,6 +236,8 @@ print(json.dumps({
     "hysteria2": "${ENABLE_HYSTERIA2}" == "y",
     "hysteria2_obfs": "${ENABLE_HY2_OBFS}" == "y",
     "hysteria2_port_hopping": "${ENABLE_HY2_PORT_HOPPING}" == "y",
+    "amneziawg": "${ENABLE_AMNEZIAWG}" == "y",
+    "awg_port": ${AWG_PORT},
     "swap": "${ENABLE_SWAP}" == "y",
     "adguard": "${ENABLE_ADGUARD}" == "y",
     "agh_web_port": ${AGH_WEB_PORT},
@@ -262,6 +270,16 @@ EOF
 
 Hysteria2 (UDP 443):
 ${HY2_URI}
+EOF
+    fi
+
+    if [[ "$ENABLE_AMNEZIAWG" == "y" ]]; then
+        cat >> "$VIT_CREDS_FILE" <<EOF
+
+AmneziaWG 3.1 (UDP ${AWG_PORT}):
+Endpoint:       ${REALITY_DOMAIN}:${AWG_PORT}
+Public Key:     ${AWG_PUBLIC_KEY}
+Client Config:  Download .conf from 3x-ui panel (Inbounds -> AmneziaWG 3.1)
 EOF
     fi
 

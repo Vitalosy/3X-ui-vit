@@ -11,8 +11,12 @@
 
 * **Неинтерактивное обновление ОС при установке (`apt upgrade`):** по умолчанию (`[Y/n]`) обновляет пакеты Ubuntu/Debian перед установкой с `DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=a` и `--force-confold` (не зависает на интерактивных вопросах).
 * **Nginx SNI-маршрутизатор (TCP 443):** единый порт 443 с `ssl_preread`, разделяющий трафик между REALITY, панелью 3x-ui, подписками, XHTTP и сайтами-заглушками без двойного TLS.
-* **3x-ui + Xray-core (`MHSanaei/3x-ui`):** загрузка официального релиза с проверкой SHA-256, автоматическое создание inbound-ов **VLESS REALITY** (`xtls-rprx-vision` или опционально `xtls-rprx-vision-udp443`) и **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI), а также **автоблокировка BitTorrent** в правилах маршрутизации (`xrayTemplateConfig`).
-* **Hysteria2 (UDP 443, `apernet/hysteria`):** официальный бинарник с проверкой SHA-256, TLS-сертификатом Let's Encrypt, `sniGuard: dns-san`, маскировкой (`masquerade`) под локальный сайт-заглушку, опциональной обфускацией **Salamander** и **UDP Port Hopping (`20000:50000 → 443`)**.
+* **3x-ui + Xray-core (`MHSanaei/3x-ui`):** загрузка официального релиза с проверкой SHA-256, автоматическое создание **4 нативных inbound-ов прямо внутри панели 3x-ui**:
+  * **VLESS REALITY** (`xtls-rprx-vision` или опционально `xtls-rprx-vision-udp443`);
+  * **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI);
+  * **Hysteria 2** (UDP `443`, нативно внутри Xray с TLS Let's Encrypt и `masquerade`; при включении **Salamander** используется отдельный сервис `vit-hysteria2`);
+  * **AmneziaWG 3.1** (UDP `51820`, встроенный `amneziawg-go` + gVisor прямо внутри `3x-ui`, с `HeaderProtectionKey`, `s1–s4`, `h1–h4`, `i1` — скачать клиентский `.conf` можно прямо из панели);
+  * плюс **автоблокировка BitTorrent** в правилах маршрутизации (`xrayTemplateConfig`).
 * **AdGuard Home (опционально):** проверка по `checksums.txt`, привязка веб-интерфейса на `127.0.0.1` за секретным путём Nginx, поддержка **DNS-over-HTTPS (`/dns-query`)** и **DNS-over-TLS (`853/tcp`)**.
 * **Два собственных статических сайта-заглушки (EN, без внешних зависимостей):**
   * Панель (`sites/panel/`) — **Kestrel Cloud** (SaaS / DevOps-платформа).
@@ -67,14 +71,15 @@ sudo ./install.sh
 4. **`Домен REALITY / Hysteria2 (другой домен -> этот VPS):`** → второй, отличный от первого домен (например `blog.example.com`). На нём работают VLESS REALITY, Hysteria2 и сайт-заглушка *Alder & Foundry*.
 5. **`Email для уведомлений Let's Encrypt (необязательно, Enter чтобы пропустить):`** → нажмите **`Enter`** (пропустить) или введите свой email.
 6. **`Обновить пакеты системы перед установкой (apt upgrade)? [Y/n]:`** → **`Enter`** (да, неинтерактивное обновление системы).
-7. **`Включить Hysteria2 (UDP 443)? [Y/n]:`** → **`Enter`** (да).
-8. **`Разрешить UDP 443 (QUIC) через REALITY (xtls-rprx-vision-udp443)? [y/N]:`** → **`Enter`** (нет, стандартный `xtls-rprx-vision`) или **`y`**, если нужен пропуск QUIC/HTTP3 внутри REALITY.
-9. **`Включить режим XHTTP packet-up (лучше против мобильного DPI)? [y/N]:`** → **`Enter`** (`auto` — по умолчанию) или **`y`**, если основной сценарий — мобильный интернет с жёстким DPI.
-10. *(Если включили Hysteria2)* **`Включить обфускацию Salamander для Hysteria2? [y/N]:`** → **`Enter`** (нет) или **`y`**, если провайдер режет обычный QUIC/UDP.
-11. *(Если включили Hysteria2)* **`Включить UDP Port Hopping для Hysteria2 (20000-50000 -> 443)? [y/N]:`** → **`Enter`** (нет) или **`y`** (включит перенаправление диапазона портов `20000:50000/udp → 443`).
-12. **`Установить AdGuard Home (DoH + DoT)? [y/N]:`** → **`Enter`** (нет) или **`y`**, если нужен собственный DNS-блокировщик рекламы.
-13. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
-14. **`Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
+7. **`Включить Hysteria2 (UDP 443, внутри инбаундов 3x-ui)? [Y/n]:`** → **`Enter`** (да).
+8. **`Включить AmneziaWG 3.1 (UDP 51820, внутри инбаундов 3x-ui)? [Y/n]:`** → **`Enter`** (да).
+9. **`Разрешить UDP 443 (QUIC) через REALITY (xtls-rprx-vision-udp443)? [y/N]:`** → **`Enter`** (нет, стандартный `xtls-rprx-vision`) или **`y`**, если нужен пропуск QUIC/HTTP3 внутри REALITY.
+10. **`Включить режим XHTTP packet-up (лучше против мобильного DPI)? [y/N]:`** → **`Enter`** (`auto` — по умолчанию) или **`y`**, если основной сценарий — мобильный интернет с жёстким DPI.
+11. *(Если включили Hysteria2)* **`Включить обфускацию Salamander для Hysteria2 (отдельный сервис)? [y/N]:`** → **`Enter`** (нет, нативно внутри `3x-ui`) или **`y`**, если провайдер режет обычный QUIC/UDP.
+12. *(Если включили Hysteria2)* **`Включить UDP Port Hopping для Hysteria2 (20000-50000 -> 443)? [y/N]:`** → **`Enter`** (нет) или **`y`** (включит перенаправление диапазона портов `20000:50000/udp → 443`).
+13. **`Установить AdGuard Home (DoH + DoT)? [y/N]:`** → **`Enter`** (нет) или **`y`**, если нужен собственный DNS-блокировщик рекламы.
+14. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
+15. **`Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
 
 ### Итог установки
 Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, включит TCP BBR, настроит Nginx, Xray (с автоблокировкой BitTorrent, `xPaddingBytes` и `xmux` для XHTTP), Hysteria2 (`sniGuard: dns-san`), UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).

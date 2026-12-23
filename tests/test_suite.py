@@ -211,6 +211,94 @@ class TestProvisionXui(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_provision_native_hysteria2_and_amneziawg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "x-ui.db"
+            conn = sqlite3.connect(db)
+            try:
+                with conn:
+                    conn.execute("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, value TEXT)")
+                    conn.execute(
+                        """CREATE TABLE inbounds (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            user_id INTEGER, up INTEGER, down INTEGER, total INTEGER,
+                            remark TEXT, enable INTEGER, expiry_time INTEGER,
+                            listen TEXT, port INTEGER, protocol TEXT,
+                            settings TEXT, stream_settings TEXT, tag TEXT, sniffing TEXT
+                        )"""
+                    )
+            finally:
+                conn.close()
+            orig_gen = provision_xui.generate_x25519
+            # 32-byte base64url keys (43 chars)
+            provision_xui.generate_x25519 = lambda _bin: (
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            )
+            try:
+                res = provision_xui.provision(
+                    {
+                        "db_path": str(db),
+                        "xray_bin": "/bin/true",
+                        "panel_domain": "panel.example.com",
+                        "reality_domain": "edge.example.com",
+                        "panel_port": 25001,
+                        "panel_path": "secretpanel",
+                        "sub_port": 25002,
+                        "sub_path": "secretsub",
+                        "reality_port": 25003,
+                        "reality_cover_port": 25004,
+                        "xhttp_port": 25005,
+                        "xhttp_path": "secretxhttp",
+                        "enable_hysteria2": True,
+                        "hy2_port": 443,
+                        "hy2_password": "TestHy2Password",
+                        "enable_amneziawg": True,
+                        "awg_port": 51820,
+                    }
+                )
+            finally:
+                provision_xui.generate_x25519 = orig_gen
+
+            self.assertIn("hysteria2://TestHy2Password@edge.example.com:443/", res["hysteria2_uri"])
+            self.assertEqual(res["amneziawg_port"], 51820)
+            self.assertTrue(res["amneziawg_public_key"].endswith("="))
+
+            conn = sqlite3.connect(db)
+            try:
+                rows = dict(conn.execute("SELECT tag, protocol FROM inbounds").fetchall())
+                self.assertEqual(
+                    rows,
+                    {
+                        "vit-vless-reality": "vless",
+                        "vit-vless-xhttp": "vless",
+                        "vit-hysteria2": "hysteria",
+                        "vit-amneziawg": "amneziawg",
+                    },
+                )
+                hy2_stream = json.loads(
+                    conn.execute("SELECT stream_settings FROM inbounds WHERE tag = 'vit-hysteria2'").fetchone()[0]
+                )
+                self.assertEqual(hy2_stream["network"], "hysteria")
+                self.assertEqual(hy2_stream["security"], "tls")
+                self.assertEqual(hy2_stream["tlsSettings"]["alpn"], ["h3"])
+
+                awg_settings = json.loads(
+                    conn.execute("SELECT settings FROM inbounds WHERE tag = 'vit-amneziawg'").fetchone()[0]
+                )
+                srv = awg_settings["server"]
+                self.assertGreaterEqual(srv["s1"], 12)
+                self.assertGreaterEqual(srv["s2"], 12)
+                self.assertGreaterEqual(srv["s3"], 12)
+                self.assertGreaterEqual(srv["s4"], 12)
+                self.assertNotEqual((srv["s1"] + 148 - srv["s4"] - 32) % 16, 0)
+                self.assertNotEqual((srv["s2"] + 92 - srv["s4"] - 32) % 16, 0)
+                self.assertNotEqual((srv["s3"] + 64 - srv["s4"] - 32) % 16, 0)
+                self.assertTrue(srv["headerProtectionKey"])
+                self.assertEqual(len(awg_settings["clients"]), 1)
+            finally:
+                conn.close()
+
 
 class TestShellScripts(unittest.TestCase):
     def test_bash_syntax_and_lf_line_endings(self) -> None:

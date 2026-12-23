@@ -122,6 +122,12 @@ print(json.dumps({
     "xhttp_mode": os.environ.get("XHTTP_MODE", "auto"),
     "xhttp_xmux": os.environ.get("XHTTP_XMUX", "y") == "y",
     "block_bittorrent": os.environ.get("BLOCK_BITTORRENT", "y") == "y",
+    "enable_hysteria2": os.environ.get("ENABLE_HYSTERIA2", "y") == "y" and not os.environ.get("HY2_OBFS_PASSWORD", ""),
+    "hy2_port": 443,
+    "hy2_password": os.environ.get("HY2_PASSWORD", ""),
+    "enable_amneziawg": os.environ.get("ENABLE_AMNEZIAWG", "y") == "y",
+    "awg_port": int(os.environ.get("AWG_PORT", "51820")),
+    "awg_public_host": os.environ["REALITY_DOMAIN"],
 }))
 PY
     )"
@@ -130,15 +136,29 @@ PY
     VLESS_REALITY_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["vless_reality_uri"])')"
     VLESS_XHTTP_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["vless_xhttp_uri"])')"
     CLIENT_SUB_ID="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sub_id"])')"
+    HY2_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("hysteria2_uri", ""))')"
+    AWG_PUBLIC_KEY="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("amneziawg_public_key", ""))')"
+
+    # If using native 3x-ui Hysteria 2 inbound, stop standalone vit-hysteria2 to free UDP 443
+    if [[ -n "$HY2_URI" ]] && systemctl list-unit-files vit-hysteria2.service --no-legend 2>/dev/null | grep -q vit-hysteria2; then
+        systemctl disable --now vit-hysteria2 2>/dev/null || true
+    fi
 
     systemctl restart x-ui
     sleep 2
     systemctl is-active --quiet x-ui || die "x-ui service failed to start after provisioning."
-    log_ok "$(t '3x-ui configured with VLESS REALITY and VLESS XHTTP.' '3x-ui настроен с VLESS REALITY и VLESS XHTTP.')"
+    log_ok "$(t '3x-ui configured with native inbounds (REALITY, XHTTP, optional Hysteria 2 & AmneziaWG 3.1).' \
+                '3x-ui настроен с нативными инбаундами (REALITY, XHTTP, опционально Hysteria 2 и AmneziaWG 3.1).')"
 }
 
 install_hysteria2() {
     [[ "${ENABLE_HYSTERIA2:-y}" == "y" ]] || return 0
+    # When Salamander obfuscation is not requested, Hysteria 2 runs natively inside 3x-ui inbounds.
+    if [[ -z "${HY2_OBFS_PASSWORD:-}" && -n "${HY2_URI:-}" ]]; then
+        log_ok "$(t 'Hysteria 2 provisioned natively inside 3x-ui inbounds (UDP 443).' \
+                    'Hysteria 2 добавлена нативным инбаундом внутрь 3x-ui (UDP 443).')"
+        return 0
+    fi
     local arch asset_name tmp_dir release_json tag download_url api_sha
     arch="$(detect_arch)"
     asset_name="hysteria-linux-${arch}"

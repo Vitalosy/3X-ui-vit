@@ -34,8 +34,7 @@ Internet
 ## Features
 
 - **Nginx SNI Router (`lib/nginx_tls.sh`):** Single TCP 443 entry point with `ssl_preread` separating REALITY, 3x-ui panel, subscriptions, XHTTP, MTR diagnostics, and static decoy sites without double TLS.
-- **3x-ui + Xray-core (`lib/panel_xui.sh`, `tools/provision_xui.py`):** Verifies official release binaries via SHA-256 and provisions **VLESS REALITY** (`xtls-rprx-vision` / optional `udp443`) and **VLESS XHTTP** (`xPaddingBytes`, `xmux`, optional `packet-up` mode), plus BitTorrent blocking in routing rules.
-- **Hysteria2 (UDP 443):** Official binary verified via SHA-256, Let's Encrypt TLS, `sniGuard: dns-san`, masquerade decoy site, optional Salamander obfuscation, and UDP port hopping (`20000:50000 → 443`).
+- **3x-ui + Xray-core (`lib/panel_xui.sh`, `tools/provision_xui.py`):** Verifies official release binaries via SHA-256 and provisions **4 native inbounds right inside the 3x-ui panel**: **VLESS REALITY** (`xtls-rprx-vision` / optional `udp443`), **VLESS XHTTP** (`xPaddingBytes`, `xmux`, optional `packet-up` mode), **Hysteria 2** (UDP 443 native in Xray; standalone service only when Salamander obfuscation is requested), and **AmneziaWG 3.1** (UDP 51820, embedded `amneziawg-go` + gVisor with `HeaderProtectionKey`), plus BitTorrent blocking in routing rules.
 - **AdGuard Home (`lib/adguard.sh`, optional):** Verified via `checksums.txt`, bound to `127.0.0.1` behind a secret Nginx path, with DoH (`/dns-query`) and DoT (`853/tcp`).
 - **Built-in Static Decoy Sites (`sites/`):** Zero external dependencies — **Kestrel Cloud** (panel domain) and **Alder & Foundry** (REALITY / Hysteria2 domain).
 - **Isolated MTR Diagnostics (`tools/mtr_backend.py`):** Runs under a dedicated `vit-mtr` user, listens strictly on `127.0.0.1`, validates public IPs, limits count (`1–100`), rate-limits requests, and cleans stale entries.

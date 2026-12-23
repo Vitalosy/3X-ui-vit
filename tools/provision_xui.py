@@ -7,7 +7,9 @@ Copyright (c) 2026 Vitalosy — MIT License (https://github.com/Vitalosy/3X-ui-v
 
 from __future__ import annotations
 
+import base64
 import json
+import random
 import re
 import secrets
 import sqlite3
@@ -33,6 +35,77 @@ def generate_x25519(xray_bin: str) -> tuple[str, str]:
     if not priv or not pub:
         raise RuntimeError(f"Unable to parse xray x25519 output: {out!r}")
     return priv.group(1), pub.group(1)
+
+
+def generate_wg_keypair(xray_bin: str) -> tuple[str, str]:
+    """Generate a WireGuard/AmneziaWG base64 X25519 keypair using `xray x25519`."""
+    priv_raw, pub_raw = generate_x25519(xray_bin)
+
+    def _to_std_b64(val: str) -> str:
+        padded = val + "=" * (-len(val) % 4)
+        return base64.b64encode(base64.urlsafe_b64decode(padded)).decode("ascii")
+
+    return _to_std_b64(priv_raw), _to_std_b64(pub_raw)
+
+
+def generate_awg31_obfuscation() -> dict:
+    """Generate valid AmneziaWG 3.0/3.1 obfuscation parameters matching 3x-ui 3.13+ rules."""
+    rng = random.SystemRandom()
+
+    def _ok(s: int, hdr: int, s4: int) -> bool:
+        return (s + hdr - s4 - 32) % 16 != 0
+
+    while True:
+        s4 = rng.randint(12, 27)
+        s1 = rng.randint(15, 150)
+        s2 = rng.randint(15, 150)
+        if s1 + 56 == s2:
+            continue
+        if not (_ok(s1, 148, s4) and _ok(s2, 92, s4)):
+            continue
+        s3 = rng.randint(12, 55)
+        if not _ok(s3, 64, s4) or s3 + 64 == s2 + 92:
+            continue
+        break
+
+    jmin = rng.randint(40, 89)
+    jmax = jmin + rng.randint(50, 250)
+    jc = rng.randint(3, 6)
+
+    base = 5
+    span = 536870910
+    h_vals = {}
+    for i, key in enumerate(("h1", "h2", "h3", "h4")):
+        lo = base + i * span
+        hi = lo + span - 1
+        width = rng.randint(span // 32, span // 4)
+        start = rng.randint(lo, hi - width)
+        h_vals[key] = f"{start}-{start + width}"
+
+    return {
+        "jc": jc,
+        "jmin": jmin,
+        "jmax": jmax,
+        "s1": s1,
+        "s2": s2,
+        "s3": s3,
+        "s4": s4,
+        **h_vals,
+        "i1": f"<r {rng.randint(32, 256)}>",
+        "i2": "",
+        "i3": "",
+        "i4": "",
+        "i5": "",
+        "headerProtectionKey": base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
+        "contentPaddingAddition": "",
+        "rekeyAfterTime": "",
+        "rekeyTimeout": "",
+        "rejectAfterTime": "",
+        "keepaliveTimeout": "",
+        "maxHandshakeAttempts": "",
+        "randomTrailers": False,
+        "disableCookies": False,
+    }
 
 
 def upsert_setting(cur: sqlite3.Cursor, key: str, value: str) -> None:
@@ -115,6 +188,14 @@ def provision(cfg: dict) -> dict:
         raise ValueError(f"Unsupported xhttp_mode: {xhttp_mode!r}")
     xhttp_xmux = bool(cfg.get("xhttp_xmux", True))
     block_bittorrent = bool(cfg.get("block_bittorrent", True))
+    enable_hysteria2 = bool(cfg.get("enable_hysteria2", False))
+    hy2_port = int(cfg.get("hy2_port", 443))
+    hy2_password = cfg.get("hy2_password") or secrets.token_urlsafe(18)
+    enable_amneziawg = bool(cfg.get("enable_amneziawg", False))
+    awg_port = int(cfg.get("awg_port", 51820))
+    awg_subnet_ip = cfg.get("awg_subnet_ip", "10.8.1.0")
+    awg_subnet_cidr = int(cfg.get("awg_subnet_cidr", 24))
+    awg_public_host = cfg.get("awg_public_host", reality_domain)
 
     priv_key, pub_key = generate_x25519(xray_bin)
     client_uuid_reality = str(uuid.uuid4())
@@ -251,6 +332,100 @@ def provision(cfg: dict) -> dict:
         separators=(",", ":"),
     )
 
+    awg_server_priv = awg_server_pub = awg_client_priv = awg_client_pub = ""
+    awg_obfs: dict = {}
+    if enable_amneziawg:
+        awg_server_priv, awg_server_pub = generate_wg_keypair(xray_bin)
+        awg_client_priv, awg_client_pub = generate_wg_keypair(xray_bin)
+        awg_obfs = generate_awg31_obfuscation()
+
+    hy2_settings_json = json.dumps(
+        {
+            "version": 2,
+            "clients": [
+                {
+                    "auth": hy2_password,
+                    "email": f"{client_email}-hy2",
+                    "limitIp": 0,
+                    "totalGB": 0,
+                    "expiryTime": 0,
+                    "enable": True,
+                    "subId": sub_id,
+                    "reset": 0,
+                }
+            ],
+        },
+        separators=(",", ":"),
+    )
+
+    hy2_stream_json = json.dumps(
+        {
+            "network": "hysteria",
+            "security": "tls",
+            "hysteriaSettings": {
+                "version": 2,
+                "auth": "",
+                "udpIdleTimeout": 60,
+                "masquerade": {
+                    "type": "proxy",
+                    "url": f"http://127.0.0.1:{reality_cover_port + 1}",
+                    "rewriteHost": True,
+                },
+            },
+            "tlsSettings": {
+                "serverName": reality_domain,
+                "alpn": ["h3"],
+                "certificates": [
+                    {
+                        "certificateFile": f"/etc/letsencrypt/live/{reality_domain}/fullchain.pem",
+                        "keyFile": f"/etc/letsencrypt/live/{reality_domain}/privkey.pem",
+                        "ocspStapling": 3600,
+                    }
+                ],
+            },
+        },
+        separators=(",", ":"),
+    )
+
+    awg_client_ip = ".".join(awg_subnet_ip.split(".")[:3] + ["2"]) + "/32"
+    awg_settings_json = ""
+    if enable_amneziawg:
+        awg_settings_json = json.dumps(
+            {
+                "server": {
+                    "privateKey": awg_server_priv,
+                    "publicKey": awg_server_pub,
+                    "subnetIp": awg_subnet_ip,
+                    "subnetCidr": awg_subnet_cidr,
+                    "primaryDns": "1.1.1.1",
+                    "secondaryDns": "8.8.8.8",
+                    "externalInterface": "",
+                    "kernelMode": False,
+                    "ipv6Enabled": False,
+                    "ipv6Subnet": "",
+                    "ipv6ExternalInterface": "",
+                    "mtu": 1420,
+                    **awg_obfs,
+                },
+                "clients": [
+                    {
+                        "privateKey": awg_client_priv,
+                        "publicKey": awg_client_pub,
+                        "preSharedKey": "",
+                        "allowedIPs": [awg_client_ip],
+                        "email": f"{client_email}-awg",
+                        "subId": sub_id,
+                        "limitIp": 0,
+                        "totalGB": 0,
+                        "expiryTime": 0,
+                        "enable": True,
+                        "reset": 0,
+                    }
+                ],
+            },
+            separators=(",", ":"),
+        )
+
     conn = sqlite3.connect(db_path)
     try:
         with conn:
@@ -275,10 +450,10 @@ def provision(cfg: dict) -> dict:
 
             # Remove previous vit-managed inbounds cleanly if re-provisioning
             cur.execute(
-                "DELETE FROM inbounds WHERE tag IN ('vit-vless-reality', 'vit-vless-xhttp')"
+                "DELETE FROM inbounds WHERE tag IN ('vit-vless-reality', 'vit-vless-xhttp', 'vit-hysteria2', 'vit-amneziawg')"
             )
 
-            # Insert VLESS REALITY + VLESS XHTTP inbounds
+            # Insert VLESS REALITY + VLESS XHTTP (+ optional native Hysteria 2 & AmneziaWG 3.1)
             inbound_cols = {
                 row[1] for row in cur.execute("PRAGMA table_info(inbounds)").fetchall()
             }
@@ -304,6 +479,32 @@ def provision(cfg: dict) -> dict:
                     sniffing_json,
                 ),
             ]
+            if enable_hysteria2:
+                base_rows.append(
+                    (
+                        "Hysteria 2",
+                        "",
+                        hy2_port,
+                        "hysteria",
+                        hy2_settings_json,
+                        hy2_stream_json,
+                        "vit-hysteria2",
+                        sniffing_json,
+                    )
+                )
+            if enable_amneziawg:
+                base_rows.append(
+                    (
+                        "AmneziaWG 3.1",
+                        "",
+                        awg_port,
+                        "amneziawg",
+                        awg_settings_json,
+                        "",
+                        "vit-amneziawg",
+                        json.dumps({"enabled": False, "destOverride": [], "metadataOnly": False, "routeOnly": False}, separators=(",", ":")),
+                    )
+                )
 
             for remark, listen, port, proto, settings_j, stream_j, tag, sniff_j in base_rows:
                 row_data = {
@@ -360,7 +561,7 @@ def provision(cfg: dict) -> dict:
         }
     )
 
-    return {
+    out = {
         "sub_id": sub_id,
         "public_key": pub_key,
         "short_id": short_id,
@@ -369,6 +570,13 @@ def provision(cfg: dict) -> dict:
         "vless_reality_uri": f"vless://{client_uuid_reality}@{reality_domain}:443?{reality_q}#vit-reality",
         "vless_xhttp_uri": f"vless://{client_uuid_xhttp}@{panel_domain}:443?{xhttp_q}#vit-xhttp",
     }
+    if enable_hysteria2:
+        out["hysteria2_uri"] = f"hysteria2://{hy2_password}@{reality_domain}:{hy2_port}/?sni={reality_domain}#vit-hysteria2"
+    if enable_amneziawg:
+        out["amneziawg_port"] = awg_port
+        out["amneziawg_public_key"] = awg_server_pub
+        out["amneziawg_endpoint"] = f"{awg_public_host}:{awg_port}"
+    return out
 
 
 def main() -> int:

@@ -47,6 +47,9 @@ setup_ufw_safe() {
     if [[ "${ENABLE_HYSTERIA2:-y}" == "y" ]]; then
         ufw allow 443/udp >/dev/null
     fi
+    if [[ "${ENABLE_AMNEZIAWG:-n}" == "y" ]]; then
+        ufw allow "${AWG_PORT:-51820}/udp" comment "AmneziaWG (3X-ui-vit)" >/dev/null
+    fi
     if [[ "${ENABLE_ADGUARD:-n}" == "y" ]]; then
         ufw allow 853/tcp >/dev/null
     fi
