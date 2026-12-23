@@ -261,6 +261,9 @@ install_mtr_backend() {
     if ! id -u vit-mtr >/dev/null 2>&1; then
         useradd --system --no-create-home --shell /usr/sbin/nologin vit-mtr
     fi
+    # Ensure parent dir is traversable (0711) without exposing directory listing; state.json stays 0600 root:root.
+    install -d -m 0711 -o root -g root /opt/vit-xui
+    chmod 0711 /opt/vit-xui
     install -d -m 0755 -o root -g root /opt/vit-xui/bin
     install -m 0755 -o root -g root "${VIT_SRC_DIR}/tools/mtr_backend.py" /opt/vit-xui/bin/mtr_backend.py
 
