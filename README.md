@@ -85,6 +85,19 @@ sudo ./install.sh
 ### Итог установки
 Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, включит TCP BBR, настроит Nginx, Xray (с автоблокировкой BitTorrent, `xPaddingBytes` и `xmux` для XHTTP), Hysteria2 (`sniGuard: dns-san`), UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).
 
+> **Важно про Hysteria 2 и Salamander:**
+> - **Без Salamander** (ответ **`N`** при установке) Hysteria 2 создаётся **сразу внутри инбаундов `3x-ui`** (`UDP 443`).
+> - **С Salamander** (ответ **`y`**) Hysteria 2 работает **отдельным сервисом `vit-hysteria2`** — её не будет в списке «Входящие» внутри панели, но готовая ссылка `hysteria2://...&obfs=salamander...` сохраняется в `/root/vit-xui-credentials.txt`.
+> - **Зачем нужен Salamander:** шифрует заголовки QUIC паролем, маскируя трафик под случайный UDP-шум против DPI. Поддерживается современными клиентами (v2rayN, NekoBox, Happ, Clash Meta / Mihomo, Shadowrocket). Если обычный QUIC у вашего провайдера не режут — Salamander не обязателен.
+> - **Если передумали и хотите Hysteria 2 прямо внутри панели `3x-ui`** (без переустановки и с сохранением остальных инбаундов):
+>   ```bash
+>   rm -f install.sh install.sh.sha256
+>   curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh
+>   curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh.sha256
+>   sha256sum -c install.sh.sha256 && chmod +x install.sh
+>   sudo ./install.sh hy2-native
+>   ```
+
 > **Важно про меню `x-ui`:** при запуске официального CLI `x-ui` (например, пункт `11`) может появиться предупреждение `Warning: Panel is not secure with SSL` и вопрос `Generate SSL certificate for IP now? [y/N]`. Отвечайте **`N`** — это штатная проверка самого `x-ui`, он не знает, что снаружи стоит Nginx. Сама панель слушает только `127.0.0.1`, а HTTPS (Let's Encrypt) уже настроен на Nginx для `https://<PANEL_DOMAIN>/<путь>/`.
 
 ### Режим Relay (входной VPS в РФ без панели и без сертификатов)
@@ -103,6 +116,8 @@ sudo ./install.sh relay
 3. Обновите подписку в клиенте — профиль через релей подтянется автоматически.
 
 ### CLI-команды
+
+*(Если на сервере старый файл `./install.sh`, сначала обновите его командой из раздела «Из релиза» выше — иначе новые команды вроде `hy2-native` вернут `Unknown command`.)*
 
 ```bash
 sudo ./install.sh install           # Полная интерактивная установка

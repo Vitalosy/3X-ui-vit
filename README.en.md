@@ -78,7 +78,17 @@ sudo ./install.sh
 
 Credentials and generated connection links (`Panel URL`, subscriptions, `vless://`, `hysteria2://`) are saved to `/root/vit-xui-credentials.txt` (`chmod 600`).
 
-> **Hysteria 2 & Salamander:** **Salamander** obfuscates QUIC packet headers using a password (`obfs-password`) so traffic looks like random UDP noise against DPI. When enabled, Hysteria 2 runs as the standalone `vit-hysteria2` service (link saved in `/root/vit-xui-credentials.txt`). If you don't need Salamander and want Hysteria 2 directly inside the **3x-ui** inbounds list without reinstalling, run `sudo ./install.sh hy2-native`.
+> **Hysteria 2 & Salamander:**
+> - **Without Salamander** (`N` during install): Hysteria 2 is created **natively inside 3x-ui inbounds** (`UDP 443`).
+> - **With Salamander** (`y` during install): Hysteria 2 runs as a **standalone `vit-hysteria2` service** (not listed in the 3x-ui UI, link saved in `/root/vit-xui-credentials.txt`). Salamander obfuscates QUIC headers against DPI; modern clients (v2rayN, NekoBox, Happ, Mihomo, Shadowrocket) support it.
+> - **Switch to native 3x-ui inbound later** (keeps all other inbounds untouched; always grab the latest `install.sh` first):
+>   ```bash
+>   rm -f install.sh install.sh.sha256
+>   curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh
+>   curl -4 -fLSO https://github.com/Vitalosy/3X-ui-vit/releases/latest/download/install.sh.sha256
+>   sha256sum -c install.sh.sha256 && chmod +x install.sh
+>   sudo ./install.sh hy2-native
+>   ```
 
 > **Note about the `x-ui` CLI menu:** running the official `x-ui` menu (e.g. option `11`) may show `Warning: Panel is not secure with SSL` and ask `Generate SSL certificate for IP now? [y/N]`. Answer **`N`** — the panel intentionally binds to `127.0.0.1` without its own cert because Nginx already terminates Let's Encrypt TLS for `https://<PANEL_DOMAIN>/<path>/`.
 
