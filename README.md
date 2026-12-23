@@ -79,6 +79,8 @@ sudo ./install.sh
 ### Итог установки
 Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, включит TCP BBR, настроит Nginx, Xray (с автоблокировкой BitTorrent, `xPaddingBytes` и `xmux` для XHTTP), Hysteria2 (`sniGuard: dns-san`), UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).
 
+> **Важно про меню `x-ui`:** при запуске официального CLI `x-ui` (например, пункт `11`) может появиться предупреждение `Warning: Panel is not secure with SSL` и вопрос `Generate SSL certificate for IP now? [y/N]`. Отвечайте **`N`** — это штатная проверка самого `x-ui`, он не знает, что снаружи стоит Nginx. Сама панель слушает только `127.0.0.1`, а HTTPS (Let's Encrypt) уже настроен на Nginx для `https://<PANEL_DOMAIN>/<путь>/`.
+
 ### Режим Relay (входной VPS в РФ без панели и без сертификатов)
 
 Если нужно пробрасывать трафик на ваш зарубежный VPS с `3x-ui`:

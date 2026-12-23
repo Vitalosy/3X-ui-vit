@@ -79,6 +79,8 @@ sudo ./install.sh
 
 Credentials and generated connection links (`Panel URL`, subscriptions, `vless://`, `hysteria2://`) are saved to `/root/vit-xui-credentials.txt` (`chmod 600`).
 
+> **Note about the `x-ui` CLI menu:** running the official `x-ui` menu (e.g. option `11`) may show `Warning: Panel is not secure with SSL` and ask `Generate SSL certificate for IP now? [y/N]`. Answer **`N`** — the panel intentionally binds to `127.0.0.1` without its own cert because Nginx already terminates Let's Encrypt TLS for `https://<PANEL_DOMAIN>/<path>/`.
+
 ---
 
 ## Repository Structure
