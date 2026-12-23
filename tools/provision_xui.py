@@ -579,9 +579,123 @@ def provision(cfg: dict) -> dict:
     return out
 
 
+def add_native_hysteria2_inbound(cfg: dict) -> dict:
+    """Upsert only the native `vit-hysteria2` inbound without touching other inbounds."""
+    db_path = cfg["db_path"]
+    reality_domain = cfg["reality_domain"]
+    reality_cover_port = int(cfg["reality_cover_port"])
+    hy2_port = int(cfg.get("hy2_port", 443))
+    hy2_password = cfg.get("hy2_password") or secrets.token_urlsafe(18)
+    client_email = cfg.get("client_email", "vit-main")
+    sub_id = cfg.get("sub_id") or secrets.token_hex(12)
+
+    hy2_settings_json = json.dumps(
+        {
+            "version": 2,
+            "clients": [
+                {
+                    "auth": hy2_password,
+                    "email": f"{client_email}-hy2",
+                    "limitIp": 0,
+                    "totalGB": 0,
+                    "expiryTime": 0,
+                    "enable": True,
+                    "subId": sub_id,
+                    "reset": 0,
+                }
+            ],
+        },
+        separators=(",", ":"),
+    )
+
+    hy2_stream_json = json.dumps(
+        {
+            "network": "hysteria",
+            "security": "tls",
+            "hysteriaSettings": {
+                "version": 2,
+                "auth": "",
+                "udpIdleTimeout": 60,
+                "masquerade": {
+                    "type": "proxy",
+                    "url": f"http://127.0.0.1:{reality_cover_port + 1}",
+                    "rewriteHost": True,
+                },
+            },
+            "tlsSettings": {
+                "serverName": reality_domain,
+                "alpn": ["h3"],
+                "certificates": [
+                    {
+                        "certificateFile": f"/etc/letsencrypt/live/{reality_domain}/fullchain.pem",
+                        "keyFile": f"/etc/letsencrypt/live/{reality_domain}/privkey.pem",
+                        "ocspStapling": 3600,
+                    }
+                ],
+            },
+        },
+        separators=(",", ":"),
+    )
+
+    sniffing_json = json.dumps(
+        {
+            "enabled": True,
+            "destOverride": ["http", "tls", "quic", "fakedns"],
+            "metadataOnly": False,
+            "routeOnly": False,
+        },
+        separators=(",", ":"),
+    )
+
+    conn = sqlite3.connect(db_path)
+    try:
+        with conn:
+            cur = conn.cursor()
+            cur.execute("DELETE FROM inbounds WHERE tag = 'vit-hysteria2'")
+            inbound_cols = {
+                row[1] for row in cur.execute("PRAGMA table_info(inbounds)").fetchall()
+            }
+            row_data = {
+                "user_id": 1,
+                "up": 0,
+                "down": 0,
+                "total": 0,
+                "remark": "Hysteria 2",
+                "enable": 1,
+                "expiry_time": 0,
+                "listen": "",
+                "port": hy2_port,
+                "protocol": "hysteria",
+                "settings": hy2_settings_json,
+                "stream_settings": hy2_stream_json,
+                "tag": "vit-hysteria2",
+                "sniffing": sniffing_json,
+            }
+            if "allocate" in inbound_cols:
+                row_data["allocate"] = json.dumps(
+                    {"strategy": "always", "refresh": 5, "concurrency": 3},
+                    separators=(",", ":"),
+                )
+            cols = [c for c in row_data if c in inbound_cols]
+            placeholders = ",".join("?" for _ in cols)
+            cur.execute(
+                f"INSERT INTO inbounds ({','.join(cols)}) VALUES ({placeholders})",
+                [row_data[c] for c in cols],
+            )
+    finally:
+        conn.close()
+
+    return {
+        "hysteria2_uri": f"hysteria2://{hy2_password}@{reality_domain}:{hy2_port}/?sni={reality_domain}#vit-hysteria2",
+    }
+
+
 def main() -> int:
     cfg = json.load(sys.stdin)
-    result = provision(cfg)
+    if cfg.get("mode") == "hy2-native":
+        result = add_native_hysteria2_inbound(cfg)
+    else:
+        result = provision(cfg)
     print(json.dumps(result))
     return 0
 

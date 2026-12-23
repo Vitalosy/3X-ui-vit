@@ -76,6 +76,7 @@ sudo ./install.sh
 9. **`Разрешить UDP 443 (QUIC) через REALITY (xtls-rprx-vision-udp443)? [y/N]:`** → **`Enter`** (нет, стандартный `xtls-rprx-vision`) или **`y`**, если нужен пропуск QUIC/HTTP3 внутри REALITY.
 10. **`Включить режим XHTTP packet-up (лучше против мобильного DPI)? [y/N]:`** → **`Enter`** (`auto` — по умолчанию) или **`y`**, если основной сценарий — мобильный интернет с жёстким DPI.
 11. *(Если включили Hysteria2)* **`Включить обфускацию Salamander для Hysteria2 (отдельный сервис)? [y/N]:`** → **`Enter`** (нет, нативно внутри `3x-ui`) или **`y`**, если провайдер режет обычный QUIC/UDP.
+    * **Что даёт Salamander:** перемешивает/шифрует заголовки QUIC паролем (`obfs-password`), превращая трафик в случайный UDP-шум против DPI. Требует поддержки на клиенте (v2rayN, NekoBox, Happ, Clash Meta / Mihomo, Shadowrocket). Если он включён, Hysteria 2 работает отдельным сервисом `vit-hysteria2` (ссылка в `/root/vit-xui-credentials.txt`). Если позже решите перенести её внутрь инбаундов `3x-ui` — выполните `sudo ./install.sh hy2-native`.
 12. *(Если включили Hysteria2)* **`Включить UDP Port Hopping для Hysteria2 (20000-50000 -> 443)? [y/N]:`** → **`Enter`** (нет) или **`y`** (включит перенаправление диапазона портов `20000:50000/udp → 443`).
 13. **`Установить AdGuard Home (DoH + DoT)? [y/N]:`** → **`Enter`** (нет) или **`y`**, если нужен собственный DNS-блокировщик рекламы.
 14. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
@@ -108,6 +109,7 @@ sudo ./install.sh install           # Полная интерактивная у
 sudo ./install.sh relay             # Режим Relay (проброс TCP/UDP без панели и сертификатов)
 sudo ./install.sh security          # Применить UFW + Fail2ban + BBR + ребут по понедельникам в 04:00
 sudo ./install.sh update-geo        # Обновить базы GeoIP / GeoSite (Loyalsoldier)
+sudo ./install.sh hy2-native        # Перенести Hysteria 2 из vit-hysteria2 внутрь инбаундов 3x-ui (без Salamander)
 sudo ./install.sh backup            # Создать резервную копию в /root/vit-xui-backups/
 sudo ./install.sh restore <file>    # Восстановить из резервной копии
 sudo ./install.sh status            # Проверить состояние сервисов

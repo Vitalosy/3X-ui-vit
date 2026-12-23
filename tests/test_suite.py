@@ -299,6 +299,46 @@ class TestProvisionXui(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_add_native_hysteria2_preserves_other_inbounds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "x-ui.db"
+            conn = sqlite3.connect(db)
+            try:
+                with conn:
+                    conn.execute(
+                        """CREATE TABLE inbounds (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            user_id INTEGER, up INTEGER, down INTEGER, total INTEGER,
+                            remark TEXT, enable INTEGER, expiry_time INTEGER,
+                            listen TEXT, port INTEGER, protocol TEXT,
+                            settings TEXT, stream_settings TEXT, tag TEXT, sniffing TEXT
+                        )"""
+                    )
+                    conn.execute(
+                        "INSERT INTO inbounds (user_id,up,down,total,remark,enable,expiry_time,listen,port,protocol,settings,stream_settings,tag,sniffing) "
+                        "VALUES (1,0,0,0,'VLESS REALITY',1,0,'127.0.0.1',40001,'vless','{}','{}','vit-vless-reality','{}')"
+                    )
+            finally:
+                conn.close()
+
+            res = provision_xui.add_native_hysteria2_inbound(
+                {
+                    "db_path": str(db),
+                    "reality_domain": "edge.example.com",
+                    "reality_cover_port": 44000,
+                    "hy2_port": 443,
+                    "hy2_password": "KeepMePassword",
+                    "sub_id": "sub123",
+                }
+            )
+            self.assertIn("hysteria2://KeepMePassword@edge.example.com:443/", res["hysteria2_uri"])
+            conn = sqlite3.connect(db)
+            try:
+                rows = dict(conn.execute("SELECT tag, protocol FROM inbounds").fetchall())
+                self.assertEqual(rows, {"vit-vless-reality": "vless", "vit-hysteria2": "hysteria"})
+            finally:
+                conn.close()
+
 
 class TestShellScripts(unittest.TestCase):
     def test_bash_syntax_and_lf_line_endings(self) -> None:

@@ -78,6 +78,8 @@ sudo ./install.sh
 
 Credentials and generated connection links (`Panel URL`, subscriptions, `vless://`, `hysteria2://`) are saved to `/root/vit-xui-credentials.txt` (`chmod 600`).
 
+> **Hysteria 2 & Salamander:** **Salamander** obfuscates QUIC packet headers using a password (`obfs-password`) so traffic looks like random UDP noise against DPI. When enabled, Hysteria 2 runs as the standalone `vit-hysteria2` service (link saved in `/root/vit-xui-credentials.txt`). If you don't need Salamander and want Hysteria 2 directly inside the **3x-ui** inbounds list without reinstalling, run `sudo ./install.sh hy2-native`.
+
 > **Note about the `x-ui` CLI menu:** running the official `x-ui` menu (e.g. option `11`) may show `Warning: Panel is not secure with SSL` and ask `Generate SSL certificate for IP now? [y/N]`. Answer **`N`** — the panel intentionally binds to `127.0.0.1` without its own cert because Nginx already terminates Let's Encrypt TLS for `https://<PANEL_DOMAIN>/<path>/`.
 
 ---

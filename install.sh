@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.3.0}"
+VIT_VERSION="${VIT_VERSION:-v2.3.1}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -332,6 +332,7 @@ interactive_menu() {
         printf '  6. %s\n' "$(t 'Show saved credentials & relay info' 'Показать сохранённые доступы и настройки Relay')"
         printf '  7. %s\n' "$(t 'Check services status' 'Проверить статус сервисов')"
         printf '  8. %s\n' "$(t 'Update GeoIP / GeoSite databases' 'Обновить базы GeoIP / GeoSite')"
+        printf '  9. %s\n' "$(t 'Switch Hysteria 2 to native 3x-ui inbound (no Salamander)' 'Перенести Hysteria 2 в инбаунд 3x-ui (без Salamander)')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
@@ -356,6 +357,7 @@ interactive_menu() {
                 ;;
             7) show_status ;;
             8) update_geo_databases ;;
+            9) switch_hy2_native ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -370,9 +372,10 @@ main() {
         backup)     require_root; create_backup "${2:-}" ;;
         restore)    require_root; restore_backup "${2:-}" ;;
         update-geo) require_root; update_geo_databases ;;
+        hy2-native) require_root; switch_hy2_native ;;
         status)     show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|relay|security|update-geo|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|relay|security|update-geo|hy2-native|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;

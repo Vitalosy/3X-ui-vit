@@ -276,6 +276,69 @@ update_geo_databases() {
     log_ok "$(t 'GeoIP / GeoSite updated.' 'Базы GeoIP / GeoSite обновлены.')"
 }
 
+switch_hy2_native() {
+    [[ -f "$VIT_STATE_FILE" ]] || die "$(t 'State file not found. Run install first.' 'Файл state.json не найден. Сначала выполните установку.')"
+    [[ -f /etc/x-ui/x-ui.db ]] || die "$(t '/etc/x-ui/x-ui.db not found.' 'База /etc/x-ui/x-ui.db не найдена.')"
+
+    log_info "$(t 'Switching Hysteria 2 to native 3x-ui inbound (without Salamander)...' \
+                  'Перенос Hysteria 2 в нативный инбаунд 3x-ui (без Salamander)...')"
+
+    if systemctl list-unit-files vit-hysteria2.service --no-legend 2>/dev/null | grep -q vit-hysteria2; then
+        systemctl disable --now vit-hysteria2 2>/dev/null || true
+    fi
+
+    local hy2_pass=""
+    if [[ -f /etc/hysteria2/config.yaml ]]; then
+        hy2_pass="$(awk '/^auth:/{f=1;next} f && /^  password:/{print $2; exit}' /etc/hysteria2/config.yaml 2>/dev/null || true)"
+    fi
+    [[ -n "$hy2_pass" ]] || hy2_pass="$(rand_alnum 24)"
+
+    local out_json hy2_uri
+    out_json="$(python3 - "$VIT_STATE_FILE" "$hy2_pass" <<'PY' | python3 "${VIT_SRC_DIR}/tools/provision_xui.py"
+import json, sqlite3, sys
+state = json.load(open(sys.argv[1]))
+sub_id = ""
+conn = sqlite3.connect("/etc/x-ui/x-ui.db")
+try:
+    row = conn.execute("SELECT settings FROM inbounds WHERE tag = 'vit-vless-reality' LIMIT 1").fetchone()
+    if row and row[0]:
+        clients = json.loads(row[0]).get("clients") or []
+        if clients:
+            sub_id = clients[0].get("subId", "")
+finally:
+    conn.close()
+print(json.dumps({
+    "mode": "hy2-native",
+    "db_path": "/etc/x-ui/x-ui.db",
+    "reality_domain": state["reality_domain"],
+    "reality_cover_port": state["reality_cover_port"],
+    "hy2_port": 443,
+    "hy2_password": sys.argv[2],
+    "sub_id": sub_id,
+}))
+PY
+    )"
+
+    hy2_uri="$(printf '%s' "$out_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hysteria2_uri"])')"
+
+    python3 - "$VIT_STATE_FILE" <<'PY'
+import json, sys
+path = sys.argv[1]
+d = json.load(open(path))
+d["hysteria2"] = True
+d["hysteria2_obfs"] = False
+with open(path, "w") as f:
+    json.dump(d, f, indent=2)
+PY
+
+    systemctl restart x-ui
+    sleep 2
+    systemctl is-active --quiet x-ui || die "x-ui failed to restart after adding native Hysteria 2 inbound."
+    log_ok "$(t 'Hysteria 2 is now active inside 3x-ui inbounds (UDP 443).' \
+                'Hysteria 2 теперь активна прямо внутри инбаундов 3x-ui (UDP 443).')"
+    printf '\nHysteria2 URI:\n%s\n\n' "$hy2_uri"
+}
+
 install_mtr_backend() {
     log_info "$(t 'Setting up isolated MTR diagnostics backend...' 'Настройка изолированного MTR-бэкенда диагностики...')"
     if ! id -u vit-mtr >/dev/null 2>&1; then
