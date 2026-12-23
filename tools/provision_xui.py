@@ -29,7 +29,7 @@ def generate_x25519(xray_bin: str) -> tuple[str, str]:
     )
     out = proc.stdout
     priv = re.search(r"Private\s*key:\s*(\S+)", out, re.I)
-    pub = re.search(r"(?:Public\s*key|Password):\s*(\S+)", out, re.I)
+    pub = re.search(r"(?:Public\s*key|Password(?:\s*\(Public\s*Key\))?):\s*(\S+)", out, re.I)
     if not priv or not pub:
         raise RuntimeError(f"Unable to parse xray x25519 output: {out!r}")
     return priv.group(1), pub.group(1)

@@ -69,6 +69,22 @@ class TestMtrBackend(unittest.TestCase):
 
 
 class TestProvisionXui(unittest.TestCase):
+    def test_generate_x25519_parses_all_xray_formats(self) -> None:
+        orig_run = provision_xui.subprocess.run
+        samples = [
+            "Private key: priv1\nPublic key: pub1\n",
+            "PrivateKey: priv2\nPassword: pub2\nHash32: hash2\n",
+            "PrivateKey: priv3\nPassword (PublicKey): pub3\nHash32: hash3\n",
+        ]
+        try:
+            for sample, exp in zip(samples, [("priv1", "pub1"), ("priv2", "pub2"), ("priv3", "pub3")]):
+                provision_xui.subprocess.run = lambda *a, _s=sample, **kw: type(
+                    "Proc", (), {"stdout": _s}
+                )()
+                self.assertEqual(provision_xui.generate_x25519("/bin/true"), exp)
+        finally:
+            provision_xui.subprocess.run = orig_run
+
     def test_provision_creates_settings_and_inbounds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "x-ui.db"
