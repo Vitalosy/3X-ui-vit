@@ -15,6 +15,13 @@ deploy_cover_sites() {
     rm -rf /var/www/vit-sites/panel /var/www/vit-sites/reality
     cp -a "${src_root}/panel" /var/www/vit-sites/panel
     cp -a "${src_root}/reality" /var/www/vit-sites/reality
+    cat > /var/www/vit-sites/xui-favicon.svg <<'EOF'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0f172a"/>
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#10b981" stroke-width="3"/>
+  <text x="32" y="42" text-anchor="middle" font-family="system-ui,Segoe UI,Arial,sans-serif" font-size="28" font-weight="800" fill="#10b981">3X</text>
+</svg>
+EOF
     chown -R root:root /var/www/vit-sites
     find /var/www/vit-sites -type d -exec chmod 0755 {} +
     find /var/www/vit-sites -type f -exec chmod 0644 {} +
@@ -241,6 +248,13 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
 
+    # 3x-ui Web Panel Favicon (served only inside secret panel path)
+    location = /${PANEL_PATH}/vit-favicon.svg {
+        alias /var/www/vit-sites/xui-favicon.svg;
+        default_type image/svg+xml;
+        add_header Cache-Control "public, max-age=86400";
+    }
+
     # 3x-ui Web Panel
     location ^~ /${PANEL_PATH}/ {
         proxy_pass http://127.0.0.1:${PANEL_PORT}/${PANEL_PATH}/;
@@ -251,6 +265,9 @@ server {
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_set_header Accept-Encoding "";
+        sub_filter '</head>' '<link rel="icon" type="image/svg+xml" href="/${PANEL_PATH}/vit-favicon.svg"><link rel="shortcut icon" href="/${PANEL_PATH}/vit-favicon.svg"></head>';
+        sub_filter_once on;
         proxy_read_timeout 300s;
     }
 
