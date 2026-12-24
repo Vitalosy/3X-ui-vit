@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.3.2}"
+VIT_VERSION="${VIT_VERSION:-v2.4.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -141,6 +141,9 @@ run_full_install() {
     ENABLE_ADGUARD="n"
     prompt_yn "$(t 'Install AdGuard Home (DoH + DoT)?' 'Установить AdGuard Home (DoH + DoT)?')" "n" && ENABLE_ADGUARD="y"
 
+    BLOCK_ADS="n"
+    prompt_yn "$(t 'Enable ad blocking in Xray routing (geosite:category-ads-all)?' 'Включить блокировку рекламы в маршрутизации Xray (geosite:category-ads-all)?')" "y" && BLOCK_ADS="y"
+
     ENABLE_SWAP="n"
     prompt_yn "$(t 'Create 2 GB swap file if missing (good for small VPS)?' 'Создать swap-файл 2 ГБ, если его нет (для небольших VPS)?')" "n" && ENABLE_SWAP="y"
 
@@ -184,7 +187,7 @@ run_full_install() {
     export SUB_PORT SUB_PATH REALITY_PORT REALITY_COVER_PORT XHTTP_PORT XHTTP_PATH
     export REALITY_FLOW XHTTP_MODE HY2_PASSWORD HY2_OBFS_PASSWORD
     export ENABLE_HYSTERIA2 ENABLE_AMNEZIAWG AWG_PORT
-    export XHTTP_XMUX="y" BLOCK_BITTORRENT="y"
+    export XHTTP_XMUX="y" BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS
 
     deploy_cover_sites
     configure_nginx_base
@@ -238,6 +241,7 @@ print(json.dumps({
     "hysteria2_port_hopping": "${ENABLE_HY2_PORT_HOPPING}" == "y",
     "amneziawg": "${ENABLE_AMNEZIAWG}" == "y",
     "awg_port": ${AWG_PORT},
+    "block_ads": "${BLOCK_ADS}" == "y",
     "swap": "${ENABLE_SWAP}" == "y",
     "adguard": "${ENABLE_ADGUARD}" == "y",
     "agh_web_port": ${AGH_WEB_PORT},

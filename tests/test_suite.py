@@ -144,11 +144,12 @@ class TestProvisionXui(unittest.TestCase):
                 )
                 self.assertEqual(xhttp_stream["xhttpSettings"]["xPaddingBytes"], "100-1000")
                 self.assertIn("xmux", xhttp_stream["xhttpSettings"])
-                # BitTorrent routing block template
+                # Default routing block template (BitTorrent + geoip:private)
                 tpl = json.loads(settings["xrayTemplateConfig"])
-                self.assertTrue(
-                    any("bittorrent" in (r.get("protocol") or []) for r in tpl["routing"]["rules"])
-                )
+                rules = tpl["routing"]["rules"]
+                self.assertTrue(any("bittorrent" in (r.get("protocol") or []) for r in rules))
+                self.assertTrue(any("geoip:private" in (r.get("ip") or []) for r in rules))
+                self.assertFalse(any("geosite:category-ads-all" in (r.get("domain") or []) for r in rules))
             finally:
                 conn.close()
 
@@ -255,6 +256,7 @@ class TestProvisionXui(unittest.TestCase):
                         "hy2_password": "TestHy2Password",
                         "enable_amneziawg": True,
                         "awg_port": 51820,
+                        "block_ads": True,
                     }
                 )
             finally:
@@ -266,6 +268,12 @@ class TestProvisionXui(unittest.TestCase):
 
             conn = sqlite3.connect(db)
             try:
+                tpl = json.loads(
+                    conn.execute("SELECT value FROM settings WHERE key = 'xrayTemplateConfig'").fetchone()[0]
+                )
+                self.assertTrue(
+                    any("geosite:category-ads-all" in (r.get("domain") or []) for r in tpl["routing"]["rules"])
+                )
                 rows = dict(conn.execute("SELECT tag, protocol FROM inbounds").fetchall())
                 self.assertEqual(
                     rows,

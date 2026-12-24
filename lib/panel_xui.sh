@@ -122,6 +122,8 @@ print(json.dumps({
     "xhttp_mode": os.environ.get("XHTTP_MODE", "auto"),
     "xhttp_xmux": os.environ.get("XHTTP_XMUX", "y") == "y",
     "block_bittorrent": os.environ.get("BLOCK_BITTORRENT", "y") == "y",
+    "block_private": os.environ.get("BLOCK_PRIVATE", "y") == "y",
+    "block_ads": os.environ.get("BLOCK_ADS", "y") == "y",
     "enable_hysteria2": os.environ.get("ENABLE_HYSTERIA2", "y") == "y" and not os.environ.get("HY2_OBFS_PASSWORD", ""),
     "hy2_port": 443,
     "hy2_password": os.environ.get("HY2_PASSWORD", ""),

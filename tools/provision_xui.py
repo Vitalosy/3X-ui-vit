@@ -117,8 +117,14 @@ def upsert_setting(cur: sqlite3.Cursor, key: str, value: str) -> None:
         cur.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, value))
 
 
-def _ensure_bt_block_template(cur: sqlite3.Cursor) -> str:
-    """Return xrayTemplateConfig JSON with a BitTorrent -> blackhole routing rule."""
+def _ensure_routing_template(
+    cur: sqlite3.Cursor,
+    *,
+    block_bittorrent: bool = True,
+    block_private: bool = True,
+    block_ads: bool = False,
+) -> str:
+    """Return xrayTemplateConfig JSON with idempotent default server-side blocking rules."""
     cur.execute("SELECT value FROM settings WHERE key = 'xrayTemplateConfig'")
     row = cur.fetchone()
     tpl: dict
@@ -151,11 +157,11 @@ def _ensure_bt_block_template(cur: sqlite3.Cursor) -> str:
     routing = tpl.setdefault("routing", {})
     routing.setdefault("domainStrategy", "IPIfNonMatch")
     rules = routing.setdefault("rules", [])
-    has_bt = any(
+
+    if block_bittorrent and not any(
         isinstance(r, dict) and "bittorrent" in (r.get("protocol") or [])
         for r in rules
-    )
-    if not has_bt:
+    ):
         rules.append(
             {
                 "type": "field",
@@ -163,6 +169,31 @@ def _ensure_bt_block_template(cur: sqlite3.Cursor) -> str:
                 "outboundTag": block_tag,
             }
         )
+
+    if block_private and not any(
+        isinstance(r, dict) and "geoip:private" in (r.get("ip") or [])
+        for r in rules
+    ):
+        rules.append(
+            {
+                "type": "field",
+                "ip": ["geoip:private"],
+                "outboundTag": block_tag,
+            }
+        )
+
+    if block_ads and not any(
+        isinstance(r, dict) and "geosite:category-ads-all" in (r.get("domain") or [])
+        for r in rules
+    ):
+        rules.append(
+            {
+                "type": "field",
+                "domain": ["geosite:category-ads-all"],
+                "outboundTag": block_tag,
+            }
+        )
+
     return json.dumps(tpl, indent=2)
 
 
@@ -188,6 +219,8 @@ def provision(cfg: dict) -> dict:
         raise ValueError(f"Unsupported xhttp_mode: {xhttp_mode!r}")
     xhttp_xmux = bool(cfg.get("xhttp_xmux", True))
     block_bittorrent = bool(cfg.get("block_bittorrent", True))
+    block_private = bool(cfg.get("block_private", True))
+    block_ads = bool(cfg.get("block_ads", False))
     enable_hysteria2 = bool(cfg.get("enable_hysteria2", False))
     hy2_port = int(cfg.get("hy2_port", 443))
     hy2_password = cfg.get("hy2_password") or secrets.token_urlsafe(18)
@@ -445,8 +478,17 @@ def provision(cfg: dict) -> dict:
             for k, v in settings_map.items():
                 upsert_setting(cur, k, v)
 
-            if block_bittorrent:
-                upsert_setting(cur, "xrayTemplateConfig", _ensure_bt_block_template(cur))
+            if block_bittorrent or block_private or block_ads:
+                upsert_setting(
+                    cur,
+                    "xrayTemplateConfig",
+                    _ensure_routing_template(
+                        cur,
+                        block_bittorrent=block_bittorrent,
+                        block_private=block_private,
+                        block_ads=block_ads,
+                    ),
+                )
 
             # Remove previous vit-managed inbounds cleanly if re-provisioning
             cur.execute(
