@@ -257,6 +257,8 @@ class TestProvisionXui(unittest.TestCase):
                         "enable_amneziawg": True,
                         "awg_port": 51820,
                         "block_ads": True,
+                        "enable_happ_routing": True,
+                        "happ_routing_deeplink": "happ://routing/onadd/TESTDATA",
                     }
                 )
             finally:
@@ -268,9 +270,13 @@ class TestProvisionXui(unittest.TestCase):
 
             conn = sqlite3.connect(db)
             try:
-                tpl = json.loads(
-                    conn.execute("SELECT value FROM settings WHERE key = 'xrayTemplateConfig'").fetchone()[0]
-                )
+                settings_map = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+                self.assertEqual(settings_map["subTitle"], "VPN")
+                self.assertEqual(settings_map["subShowIdentityOnAllLinks"], "true")
+                self.assertEqual(settings_map["subEnableRouting"], "true")
+                self.assertEqual(settings_map["subRoutingRules"], "happ://routing/onadd/TESTDATA")
+                self.assertEqual(settings_map["subHappExcludeApns"], "true")
+                tpl = json.loads(settings_map["xrayTemplateConfig"])
                 self.assertTrue(
                     any("geosite:category-ads-all" in (r.get("domain") or []) for r in tpl["routing"]["rules"])
                 )

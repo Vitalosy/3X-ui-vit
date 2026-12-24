@@ -16,6 +16,7 @@
   * **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI);
   * **Hysteria 2** (UDP `443`, нативно внутри Xray с TLS Let's Encrypt и `masquerade`; при включении **Salamander** используется отдельный сервис `vit-hysteria2`);
   * **AmneziaWG 3.1** (UDP `51820`, встроенный `amneziawg-go` + gVisor прямо внутри `3x-ui`, с `HeaderProtectionKey`, `s1–s4`, `h1–h4`, `i1` — скачать клиентский `.conf` можно прямо из панели);
+  * плюс **готовые настройки подписки для Happ** из коробки: заголовок **`VPN`**, отображение `email`/имени клиента, автообновление раз в `12 ч`, `subHappAutoConnect`, `subHappExcludeApns` (push на iOS), `subHappNotificationExpire` и встроенная маршрутизация **`RoscomVPN DEFAULT`** (`hydraponique/roscomvpn-routing`);
   * плюс **автонастройка серверной маршрутизации** (`xrayTemplateConfig`): блокировка **BitTorrent** (защита от DMCA), **`geoip:private`** (защита локальной сети и metadata cloud), опциональная блокировка рекламы **`geosite:category-ads-all`** и опциональный **Cloudflare WARP для YouTube** (`geosite:youtube → warp`).
 * **AdGuard Home (опционально):** проверка по `checksums.txt`, привязка веб-интерфейса на `127.0.0.1` за секретным путём Nginx, поддержка **DNS-over-HTTPS (`/dns-query`)** и **DNS-over-TLS (`853/tcp`)**.
 * **Два собственных статических сайта-заглушки (EN, без внешних зависимостей):**

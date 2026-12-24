@@ -125,6 +125,8 @@ print(json.dumps({
     "block_private": os.environ.get("BLOCK_PRIVATE", "y") == "y",
     "block_ads": os.environ.get("BLOCK_ADS", "y") == "y",
     "enable_warp": os.environ.get("ENABLE_WARP", "n") == "y",
+    "sub_title": os.environ.get("SUB_TITLE", "VPN"),
+    "enable_happ_routing": os.environ.get("ENABLE_HAPP_ROUTING", "y") == "y",
     "enable_hysteria2": os.environ.get("ENABLE_HYSTERIA2", "y") == "y" and not os.environ.get("HY2_OBFS_PASSWORD", ""),
     "hy2_port": 443,
     "hy2_password": os.environ.get("HY2_PASSWORD", ""),

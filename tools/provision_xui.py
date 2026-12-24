@@ -307,6 +307,16 @@ def add_warp_to_template(
     return json.dumps(tpl, indent=2)
 
 
+def fetch_happ_roscomvpn_deeplink() -> str:
+    """Fetch official RoscomVPN DEFAULT routing deeplink for Happ (best-effort)."""
+    url = "https://raw.githubusercontent.com/hydraponique/roscomvpn-routing/main/HAPP/DEFAULT.DEEPLINK"
+    try:
+        return urllib.request.urlopen(url, timeout=15).read().decode("utf-8").strip()
+    except Exception as exc:  # pragma: no cover - network dependent
+        print(f"[WARN] Could not fetch RoscomVPN Happ deeplink, skipping: {exc}", file=sys.stderr)
+        return ""
+
+
 def provision(cfg: dict) -> dict:
     db_path = cfg["db_path"]
     xray_bin = cfg["xray_bin"]
@@ -333,6 +343,11 @@ def provision(cfg: dict) -> dict:
     block_ads = bool(cfg.get("block_ads", False))
     enable_warp = bool(cfg.get("enable_warp", False))
     warp_domains = cfg.get("warp_domains") or ["geosite:youtube"]
+    sub_title = cfg.get("sub_title", "VPN")
+    enable_happ_routing = bool(cfg.get("enable_happ_routing", False))
+    happ_routing_deeplink = cfg.get("happ_routing_deeplink", "")
+    if enable_happ_routing and not happ_routing_deeplink:
+        happ_routing_deeplink = fetch_happ_roscomvpn_deeplink()
     enable_hysteria2 = bool(cfg.get("enable_hysteria2", False))
     hy2_port = int(cfg.get("hy2_port", 443))
     hy2_password = cfg.get("hy2_password") or secrets.token_urlsafe(18)
@@ -594,7 +609,17 @@ def provision(cfg: dict) -> dict:
                 "subPath": f"/{sub_path}/",
                 "subURI": f"https://{panel_domain}/{sub_path}/",
                 "subDomain": panel_domain,
+                "subTitle": sub_title,
+                "subUpdates": "12",
+                "subShowIdentityOnAllLinks": "true",
+                "subHappAutoConnect": "true",
+                "subHappNotificationExpire": "true",
+                "subHappExcludeApns": "true",
+                "subHappPingType": "proxy",
             }
+            if enable_happ_routing and happ_routing_deeplink:
+                settings_map["subEnableRouting"] = "true"
+                settings_map["subRoutingRules"] = happ_routing_deeplink
             for k, v in settings_map.items():
                 upsert_setting(cur, k, v)
 

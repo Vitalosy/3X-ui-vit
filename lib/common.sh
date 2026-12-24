@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 
 VIT_REPO="Vitalosy/3X-ui-vit"
-VIT_VERSION="${VIT_VERSION:-v2.5.0}"
+VIT_VERSION="${VIT_VERSION:-v2.6.0}"
 VIT_HOME="/opt/vit-xui"
 VIT_STATE_FILE="${VIT_HOME}/state.json"
 VIT_CREDS_FILE="/root/vit-xui-credentials.txt"

@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.5.0}"
+VIT_VERSION="${VIT_VERSION:-v2.6.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -191,6 +191,7 @@ run_full_install() {
     export REALITY_FLOW XHTTP_MODE HY2_PASSWORD HY2_OBFS_PASSWORD
     export ENABLE_HYSTERIA2 ENABLE_AMNEZIAWG AWG_PORT
     export XHTTP_XMUX="y" BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS ENABLE_WARP
+    export SUB_TITLE="VPN" ENABLE_HAPP_ROUTING="y"
 
     deploy_cover_sites
     configure_nginx_base
