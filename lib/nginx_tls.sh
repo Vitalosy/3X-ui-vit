@@ -165,7 +165,8 @@ EOF
     cat > /etc/nginx/sites-available/vit-reality-cover.conf <<EOF
 # Managed by 3X-ui-vit — Cover site for REALITY fallback & Hysteria2 masquerade
 server {
-    listen 127.0.0.1:${REALITY_COVER_PORT} ssl http2 proxy_protocol;
+    listen 127.0.0.1:${REALITY_COVER_PORT} ssl proxy_protocol;
+    http2 on;
     server_name ${REALITY_DOMAIN};
 
     ssl_certificate     /etc/letsencrypt/live/${REALITY_DOMAIN}/fullchain.pem;
@@ -230,7 +231,8 @@ EOF
     cat > /etc/nginx/sites-available/vit-panel.conf <<EOF
 # Managed by 3X-ui-vit — Panel, Subscription, XHTTP, Diagnostics, and Cover Site
 server {
-    listen 127.0.0.1:${HTTPS_INTERNAL_PORT} ssl http2 proxy_protocol default_server;
+    listen 127.0.0.1:${HTTPS_INTERNAL_PORT} ssl proxy_protocol default_server;
+    http2 on;
     server_name ${PANEL_DOMAIN};
 
     ssl_certificate     /etc/letsencrypt/live/${PANEL_DOMAIN}/fullchain.pem;
@@ -323,4 +325,44 @@ EOF
     nginx -t || die "Nginx configuration test failed."
     systemctl reload nginx || systemctl restart nginx
     log_ok "$(t 'Nginx SNI router and HTTPS virtual hosts configured.' 'Nginx SNI-маршрутизатор и HTTPS-хосты настроены.')"
+}
+
+update_nginx_config() {
+    [[ -f "$VIT_STATE_FILE" ]] || die "$(t 'State file not found. Run install first.' 'Файл state.json не найден. Сначала выполните установку.')"
+    local mode
+    mode="$(state_get mode || true)"
+    [[ "$mode" != "relay" ]] || die "$(t 'This VPS is in Relay mode; use `sudo ./install.sh relay` to update it.' 'Этот сервер в режиме Relay; используйте `sudo ./install.sh relay`.')"
+
+    log_info "$(t 'Updating Nginx configuration from state.json (no reinstall)...' \
+                  'Обновление конфигурации Nginx по state.json (без переустановки)...')"
+
+    eval "$(python3 - "$VIT_STATE_FILE" <<'PY'
+import json, shlex, sys
+s = json.load(open(sys.argv[1]))
+fields = {
+    "PANEL_DOMAIN": s["panel_domain"],
+    "REALITY_DOMAIN": s["reality_domain"],
+    "PANEL_PORT": str(s["panel_port"]),
+    "SUB_PORT": str(s["sub_port"]),
+    "XHTTP_PORT": str(s["xhttp_port"]),
+    "REALITY_PORT": str(s["reality_port"]),
+    "REALITY_COVER_PORT": str(s["reality_cover_port"]),
+    "HTTPS_INTERNAL_PORT": str(s["https_internal_port"]),
+    "MTR_PORT": str(s["mtr_port"]),
+    "PANEL_PATH": s["panel_path"],
+    "SUB_PATH": s["sub_path"],
+    "XHTTP_PATH": s["xhttp_path"],
+    "DIAG_PATH": s["diag_path"],
+    "ENABLE_ADGUARD": "y" if s.get("adguard") else "n",
+    "AGH_WEB_PORT": str(s.get("agh_web_port", 0)),
+    "AGH_PATH": str(s.get("agh_path", "")),
+}
+for k, v in fields.items():
+    print(f"{k}={shlex.quote(v)}")
+PY
+    )"
+
+    deploy_cover_sites
+    render_nginx_stack
+    log_ok "$(t 'Nginx configuration updated and gracefully reloaded.' 'Конфигурация Nginx обновлена и плавно перечитана.')"
 }

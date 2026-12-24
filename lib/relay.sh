@@ -4,9 +4,15 @@
 
 validate_relay_target() {
     local target="$1"
-    # Accept valid IPv4 or domain name
-    if [[ "$target" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-        python3 -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1])' "$target" 2>/dev/null
+    # Accept valid IPv4, IPv6 (with or without brackets), or domain name
+    local stripped="${target#[}"
+    stripped="${stripped%]}"
+    if [[ "$stripped" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+        python3 -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1])' "$stripped" 2>/dev/null
+        return $?
+    fi
+    if [[ "$stripped" == *:* ]]; then
+        python3 -c 'import ipaddress, sys; ipaddress.IPv6Address(sys.argv[1])' "$stripped" 2>/dev/null
         return $?
     fi
     validate_domain "$target"
@@ -112,16 +118,18 @@ run_relay_install() {
 
     local target="" target_port="443" listen_port="443" forward_udp="y" do_upgrade="n" do_security="n"
     while true; do
-        printf '%s: ' "$(t 'Target foreign VPS IPv4 or domain' 'IPv4 или домен зарубежного сервера')"
+        printf '%s: ' "$(t 'Target foreign VPS IPv4, IPv6, or domain' 'IPv4, IPv6 или домен зарубежного сервера')"
         IFS= read -r target
         target="${target,,}"
         target="${target#https://}"
         target="${target#http://}"
         target="${target%%/*}"
+        target="${target#[}"
+        target="${target%]}"
         if validate_relay_target "$target"; then
             break
         fi
-        log_warn "$(t 'Invalid IPv4 address or domain name.' 'Некорректный IPv4-адрес или домен.')"
+        log_warn "$(t 'Invalid IPv4, IPv6 address, or domain name.' 'Некорректный IPv4, IPv6-адрес или домен.')"
     done
 
     printf '%s [443]: ' "$(t 'Target server port' 'Порт на зарубежном сервере')"
@@ -177,7 +185,9 @@ EOF
     fi
 
     local is_domain="n" upstream_expr="${target}:${target_port}"
-    if [[ ! "$target" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+    if [[ "$target" == *:* ]]; then
+        upstream_expr="[${target}]:${target_port}"
+    elif [[ ! "$target" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
         is_domain="y"
         upstream_expr="\$vit_relay_upstream"
     fi

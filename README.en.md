@@ -43,7 +43,8 @@ Internet
   - UFW with SSH-lockout protection (detects active ports via `SSH_CONNECTION`, `ssh.socket`, and `sshd -T`; refuses to auto-enable when ambiguous).
   - Fail2ban aligned to detected SSH ports.
   - `unattended-upgrades` + conditional weekly reboot timer (`vit-weekly-reboot.timer`, Mondays 04:00 only if `/var/run/reboot-required` exists).
-- **Lightweight L4 Relay Mode (`lib/relay.sh`):** `sudo ./install.sh relay` — pure Nginx Stream forwarding (`TCP 443` + optional `UDP 443`) with no panel and no SSL certificates. Shows an interactive quick-start guide and confirmation dialog before setup (including `scp` instructions if GitHub is blocked on the relay VPS).
+- **Lightweight L4 Relay Mode (`lib/relay.sh`):** `sudo ./install.sh relay` — pure Nginx Stream forwarding (`TCP 443` + optional `UDP 443`) to an **IPv4, IPv6, or domain** target with no panel and no SSL certificates. Shows an interactive quick-start guide and confirmation dialog before setup (including `scp` instructions if GitHub is blocked on the relay VPS).
+- **Safe Reinstall Guard & Zero-Downtime Nginx Update:** Full install warns and asks `[y/N]` before overwriting an existing deployment. Use `sudo ./install.sh update-nginx` to re-render Nginx configs (and panel favicon) and run a graceful reload without touching inbounds or clients.
 - **Safe Backup & Restore (`lib/backup.sh`):** Hot SQLite snapshot + configs + certificates + decoy sites, verified with `SHA256SUMS` and automatic rollback if `nginx -t` fails.
 
 ---

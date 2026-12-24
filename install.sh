@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.7.1}"
+VIT_VERSION="${VIT_VERSION:-v2.8.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -97,6 +97,17 @@ prompt_yn() {
 run_full_install() {
     require_root
     check_supported_os
+
+    if [[ -f "$VIT_STATE_FILE" ]]; then
+        log_warn "$(t 'Existing 3X-ui-vit installation detected (/opt/vit-xui/state.json). Full install overwrites inbounds and credentials!' \
+                      'Обнаружена существующая установка 3X-ui-vit (/opt/vit-xui/state.json). Полная установка перезапишет инбаунды и ключи!')"
+        log_info "$(t 'Tip: use `sudo ./install.sh update-nginx` to refresh Nginx config safely.' \
+                      'Совет: для безопасного обновления Nginx используйте `sudo ./install.sh update-nginx`.')"
+        if ! prompt_yn "$(t 'Proceed with FULL reinstall?' 'Продолжить ПОЛНУЮ переустановку?')" "n"; then
+            log_info "$(t 'Installation cancelled.' 'Установка отменена.')"
+            return 0
+        fi
+    fi
 
     local public_ip
     public_ip="$(detect_public_ipv4)"
@@ -342,6 +353,7 @@ interactive_menu() {
         printf '  7. %s\n' "$(t 'Check services status' 'Проверить статус сервисов')"
         printf '  8. %s\n' "$(t 'Update GeoIP / GeoSite databases' 'Обновить базы GeoIP / GeoSite')"
         printf '  9. %s\n' "$(t 'Switch Hysteria 2 to native 3x-ui inbound (no Salamander)' 'Перенести Hysteria 2 в инбаунд 3x-ui (без Salamander)')"
+        printf ' 10. %s\n' "$(t 'Update Nginx config without reinstall (graceful reload)' 'Обновить конфиг Nginx без переустановки (reload)')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
@@ -367,6 +379,7 @@ interactive_menu() {
             7) show_status ;;
             8) update_geo_databases ;;
             9) switch_hy2_native ;;
+            10) update_nginx_config ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -380,11 +393,12 @@ main() {
         security) require_root; apply_vps_security ;;
         backup)     require_root; create_backup "${2:-}" ;;
         restore)    require_root; restore_backup "${2:-}" ;;
-        update-geo) require_root; update_geo_databases ;;
-        hy2-native) require_root; switch_hy2_native ;;
-        status)     show_status ;;
+        update-geo)   require_root; update_geo_databases ;;
+        update-nginx) require_root; update_nginx_config ;;
+        hy2-native)   require_root; switch_hy2_native ;;
+        status)       show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|relay|security|update-geo|hy2-native|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|relay|security|update-geo|update-nginx|hy2-native|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;
