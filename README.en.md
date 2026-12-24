@@ -78,6 +78,13 @@ sudo ./install.sh
 
 Credentials and generated connection links (`Panel URL`, subscriptions, `vless://`, `hysteria2://`) are saved to `/root/vit-xui-credentials.txt` (`chmod 600`).
 
+### Telegram Bot Auto-Backup (recommended)
+1. Create a bot in **`@BotFather`** (`/newbot`) and copy the **API Token**.
+2. Send `/start` to your new bot (so it is allowed to message you).
+3. Get your numeric **Chat ID** from **`@userinfobot`**.
+4. In the 3x-ui panel, open **Panel Settings → Telegram Bot**: enable the toggle, paste the **Bot Token** and **Chat ID**, enable scheduled database backups (e.g., `@daily`), click **Save**, and **Restart Panel**.
+5. Test immediately by sending `/backup` to your bot — it will reply with `x-ui.db`.
+
 > **Hysteria 2 & Salamander:**
 > - **Without Salamander** (`N` during install): Hysteria 2 is created **natively inside 3x-ui inbounds** (`UDP 443`).
 > - **With Salamander** (`y` during install): Hysteria 2 runs as a **standalone `vit-hysteria2` service** (not listed in the 3x-ui UI, link saved in `/root/vit-xui-credentials.txt`). Salamander obfuscates QUIC headers against DPI; modern clients (v2rayN, NekoBox, Happ, Mihomo, Shadowrocket) support it.
