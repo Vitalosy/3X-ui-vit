@@ -347,6 +347,29 @@ class TestProvisionXui(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_add_warp_to_template_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "x-ui.db"
+            conn = sqlite3.connect(db)
+            try:
+                with conn:
+                    conn.execute("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, value TEXT)")
+                    cur = conn.cursor()
+                    base = provision_xui._ensure_routing_template(cur, block_bittorrent=True, block_private=True)
+                    provision_xui.upsert_setting(cur, "xrayTemplateConfig", base)
+                    ob = {"tag": "warp", "protocol": "wireguard", "settings": {"secretKey": "k"}}
+                    t1 = provision_xui.add_warp_to_template(cur, ob, ["geosite:youtube"])
+                    provision_xui.upsert_setting(cur, "xrayTemplateConfig", t1)
+                    t2 = provision_xui.add_warp_to_template(cur, ob, ["geosite:youtube"])
+                    tpl = json.loads(t2)
+                    self.assertEqual([o["tag"] for o in tpl["outbounds"]].count("warp"), 1)
+                    warp_rules = [r for r in tpl["routing"]["rules"] if r.get("outboundTag") == "warp"]
+                    self.assertEqual(len(warp_rules), 1)
+                    self.assertEqual(warp_rules[0]["domain"], ["geosite:youtube"])
+                    self.assertTrue(any("bittorrent" in (r.get("protocol") or []) for r in tpl["routing"]["rules"]))
+            finally:
+                conn.close()
+
 
 class TestShellScripts(unittest.TestCase):
     def test_bash_syntax_and_lf_line_endings(self) -> None:

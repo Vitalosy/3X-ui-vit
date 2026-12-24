@@ -16,7 +16,7 @@
   * **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI);
   * **Hysteria 2** (UDP `443`, нативно внутри Xray с TLS Let's Encrypt и `masquerade`; при включении **Salamander** используется отдельный сервис `vit-hysteria2`);
   * **AmneziaWG 3.1** (UDP `51820`, встроенный `amneziawg-go` + gVisor прямо внутри `3x-ui`, с `HeaderProtectionKey`, `s1–s4`, `h1–h4`, `i1` — скачать клиентский `.conf` можно прямо из панели);
-  * плюс **автонастройка серверной маршрутизации** (`xrayTemplateConfig`): блокировка **BitTorrent** (защита от DMCA), **`geoip:private`** (защита локальной сети и metadata cloud) и опциональная блокировка рекламы **`geosite:category-ads-all`**.
+  * плюс **автонастройка серверной маршрутизации** (`xrayTemplateConfig`): блокировка **BitTorrent** (защита от DMCA), **`geoip:private`** (защита локальной сети и metadata cloud), опциональная блокировка рекламы **`geosite:category-ads-all`** и опциональный **Cloudflare WARP для YouTube** (`geosite:youtube → warp`).
 * **AdGuard Home (опционально):** проверка по `checksums.txt`, привязка веб-интерфейса на `127.0.0.1` за секретным путём Nginx, поддержка **DNS-over-HTTPS (`/dns-query`)** и **DNS-over-TLS (`853/tcp`)**.
 * **Два собственных статических сайта-заглушки (EN, без внешних зависимостей):**
   * Панель (`sites/panel/`) — **Kestrel Cloud** (SaaS / DevOps-платформа).
@@ -80,8 +80,9 @@ sudo ./install.sh
 12. *(Если включили Hysteria2)* **`Включить UDP Port Hopping для Hysteria2 (20000-50000 -> 443)? [y/N]:`** → **`Enter`** (нет) или **`y`** (включит перенаправление диапазона портов `20000:50000/udp → 443`).
 13. **`Установить AdGuard Home (DoH + DoT)? [y/N]:`** → **`Enter`** (нет) или **`y`**, если нужен собственный DNS-блокировщик рекламы.
 14. **`Включить блокировку рекламы в маршрутизации Xray (geosite:category-ads-all)? [Y/n]:`** → **`Enter`** (да, сразу добавит правило блокировки рекламы в `3x-ui`).
-15. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
-16. **`Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
+15. **`Включить Cloudflare WARP для YouTube (geosite:youtube -> warp)? [y/N]:`** → **`Enter`** (нет) или **`y`** (автоматически зарегистрирует бесплатный профиль Cloudflare WARP, добавит outbound `warp` и правило для `geosite:youtube`).
+16. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
+17. **`Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
 
 ### Итог установки
 Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, включит TCP BBR, настроит Nginx, Xray (с автоблокировкой BitTorrent, `xPaddingBytes` и `xmux` для XHTTP), Hysteria2 (`sniGuard: dns-san`), UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).

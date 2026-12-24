@@ -8,6 +8,7 @@ Copyright (c) 2026 Vitalosy — MIT License (https://github.com/Vitalosy/3X-ui-v
 from __future__ import annotations
 
 import base64
+import datetime
 import json
 import random
 import re
@@ -16,6 +17,7 @@ import sqlite3
 import subprocess
 import sys
 import urllib.parse
+import urllib.request
 import uuid
 
 
@@ -197,6 +199,114 @@ def _ensure_routing_template(
     return json.dumps(tpl, indent=2)
 
 
+def register_warp_outbound(xray_bin: str) -> tuple[dict, str]:
+    """Register a free Cloudflare WARP WireGuard profile and return (outbound_dict, warp_meta_json)."""
+    priv_b64, pub_b64 = generate_wg_keypair(xray_bin)
+    tos = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    payload = json.dumps(
+        {
+            "key": pub_b64,
+            "install_id": "",
+            "fcm_token": "",
+            "tos": tos,
+            "model": "PC",
+            "serial_number": "",
+            "locale": "en_US",
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.cloudflareclient.com/v0a2158/reg",
+        data=payload,
+        headers={
+            "Content-Type": "application/json; charset=UTF-8",
+            "User-Agent": "okhttp/3.12.1",
+            "CF-Client-Version": "a-6.11-2223",
+        },
+        method="POST",
+    )
+    resp = json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))
+    cfg = resp["config"]
+    peer = cfg["peers"][0]
+    addrs = cfg["interface"]["addresses"]
+    cid = cfg.get("client_id", "")
+    reserved = list(base64.b64decode(cid)) if cid else [0, 0, 0]
+    endpoint = peer["endpoint"]["host"]
+    if ":" in endpoint:
+        endpoint = f"{endpoint.rsplit(':', 1)[0]}:2408"
+
+    outbound = {
+        "tag": "warp",
+        "protocol": "wireguard",
+        "settings": {
+            "secretKey": priv_b64,
+            "address": [f"{addrs['v4']}/32", f"{addrs['v6']}/128"],
+            "peers": [
+                {
+                    "publicKey": peer["public_key"],
+                    "allowedIPs": ["0.0.0.0/0", "::/0"],
+                    "endpoint": endpoint,
+                }
+            ],
+            "reserved": reserved,
+            "mtu": 1280,
+        },
+    }
+    warp_meta = json.dumps(
+        {
+            "access_token": resp.get("token", ""),
+            "device_id": resp.get("id", ""),
+            "license_key": resp.get("account", {}).get("license", ""),
+            "private_key": priv_b64,
+        }
+    )
+    return outbound, warp_meta
+
+
+def add_warp_to_template(
+    cur: sqlite3.Cursor,
+    warp_outbound: dict,
+    warp_domains: list[str] | None = None,
+) -> str:
+    """Idempotently add the `warp` outbound and domain routing rule to xrayTemplateConfig."""
+    domains = list(warp_domains or ["geosite:youtube"])
+    row = cur.execute("SELECT value FROM settings WHERE key = 'xrayTemplateConfig'").fetchone()
+    if row and row[0]:
+        try:
+            parsed = json.loads(row[0])
+            tpl = parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            tpl = {}
+    else:
+        tpl = {}
+
+    if "log" not in tpl:
+        tpl["log"] = {"loglevel": "warning"}
+    outbounds = tpl.setdefault("outbounds", [])
+    if not outbounds:
+        outbounds.extend(
+            [
+                {"protocol": "freedom", "tag": "direct"},
+                {"protocol": "blackhole", "tag": "blocked"},
+            ]
+        )
+    outbounds = [ob for ob in outbounds if not (isinstance(ob, dict) and ob.get("tag") == "warp")]
+    outbounds.append(warp_outbound)
+    tpl["outbounds"] = outbounds
+
+    routing = tpl.setdefault("routing", {})
+    routing.setdefault("domainStrategy", "IPIfNonMatch")
+    rules = routing.setdefault("rules", [])
+    rules = [
+        r
+        for r in rules
+        if not (isinstance(r, dict) and r.get("outboundTag") == "warp" and r.get("domain"))
+    ]
+    rules.append({"type": "field", "domain": domains, "outboundTag": "warp"})
+    routing["rules"] = rules
+    return json.dumps(tpl, indent=2)
+
+
 def provision(cfg: dict) -> dict:
     db_path = cfg["db_path"]
     xray_bin = cfg["xray_bin"]
@@ -221,6 +331,8 @@ def provision(cfg: dict) -> dict:
     block_bittorrent = bool(cfg.get("block_bittorrent", True))
     block_private = bool(cfg.get("block_private", True))
     block_ads = bool(cfg.get("block_ads", False))
+    enable_warp = bool(cfg.get("enable_warp", False))
+    warp_domains = cfg.get("warp_domains") or ["geosite:youtube"]
     enable_hysteria2 = bool(cfg.get("enable_hysteria2", False))
     hy2_port = int(cfg.get("hy2_port", 443))
     hy2_password = cfg.get("hy2_password") or secrets.token_urlsafe(18)
@@ -372,6 +484,14 @@ def provision(cfg: dict) -> dict:
         awg_client_priv, awg_client_pub = generate_wg_keypair(xray_bin)
         awg_obfs = generate_awg31_obfuscation()
 
+    warp_outbound: dict | None = None
+    warp_meta: str | None = None
+    if enable_warp:
+        try:
+            warp_outbound, warp_meta = register_warp_outbound(xray_bin)
+        except Exception as exc:  # pragma: no cover - network dependent
+            print(f"[WARN] WARP registration failed, skipping: {exc}", file=sys.stderr)
+
     hy2_settings_json = json.dumps(
         {
             "version": 2,
@@ -488,6 +608,14 @@ def provision(cfg: dict) -> dict:
                         block_private=block_private,
                         block_ads=block_ads,
                     ),
+                )
+
+            if warp_outbound and warp_meta:
+                upsert_setting(cur, "warp", warp_meta)
+                upsert_setting(
+                    cur,
+                    "xrayTemplateConfig",
+                    add_warp_to_template(cur, warp_outbound, warp_domains),
                 )
 
             # Remove previous vit-managed inbounds cleanly if re-provisioning
@@ -618,6 +746,7 @@ def provision(cfg: dict) -> dict:
         out["amneziawg_port"] = awg_port
         out["amneziawg_public_key"] = awg_server_pub
         out["amneziawg_endpoint"] = f"{awg_public_host}:{awg_port}"
+    out["warp_enabled"] = bool(warp_outbound)
     return out
 
 
