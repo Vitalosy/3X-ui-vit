@@ -118,6 +118,21 @@ sudo ./install.sh relay
 2. Укажите `Dest` = IP/домен вашего входного релей-сервера, `Port` = `443`, `Force TLS` = `same` (для REALITY) или `tls` (для XHTTP).
 3. Обновите подписку в клиенте — профиль через релей подтянется автоматически.
 
+#### Если на РФ-VPS не открывается GitHub (`Connection timed out`)
+GitHub на самом российском сервере для Relay **не нужен** — скопируйте репозиторий со своего ПК (или с зарубежного VPS) и запустите локально:
+
+```bash
+# На вашем ПК (PowerShell / терминал) или на зарубежном VPS:
+git clone https://github.com/Vitalosy/3X-ui-vit.git
+scp -r 3X-ui-vit root@<IP_РФ_VPS>:/root/
+
+# На российском VPS:
+cd /root/3X-ui-vit
+chmod +x install.sh
+sudo ./install.sh relay
+```
+*(Можно также скачать ZIP-архив в браузере и загрузить через WinSCP / FileZilla.)*
+
 ### CLI-команды
 
 *(Если на сервере старый файл `./install.sh`, сначала обновите его командой из раздела «Из релиза» выше — иначе новые команды вроде `hy2-native` вернут `Unknown command`.)*

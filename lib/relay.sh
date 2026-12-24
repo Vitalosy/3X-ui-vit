@@ -52,9 +52,59 @@ setup_ufw_relay() {
     log_ok "$(t "UFW enabled for Relay (port ${listen_port} + SSH)." "UFW включён для Relay (порт ${listen_port} + SSH).")"
 }
 
+show_relay_guide() {
+    printf '\n%s------------------------------------------------------------%s\n' "${C_CYAN}" "${C_RESET}"
+    printf '%s  %s%s\n' "${C_BOLD}" "$(t 'Relay Mode — Quick Guide & Commands' 'Режим Relay — инструкция и команды')" "${C_RESET}"
+    printf '%s------------------------------------------------------------%s\n' "${C_CYAN}" "${C_RESET}"
+    if [[ "${VIT_UI_LANG}" == "en" ]]; then
+        cat <<'EOF'
+What this does:
+  Transparent L4 TCP/UDP forwarding via Nginx Stream to your foreign
+  3x-ui VPS (no panel, no Let's Encrypt certificates needed).
+
+If GitHub is blocked / times out on your Russian relay VPS:
+  1) On your PC (PowerShell / Terminal), copy the repository:
+       git clone https://github.com/Vitalosy/3X-ui-vit.git
+       scp -r 3X-ui-vit root@<RELAY_IP>:/root/
+     (Or download the ZIP in a browser and upload via WinSCP / FileZilla.)
+  2) On the relay VPS, run locally (no GitHub access needed):
+       cd /root/3X-ui-vit && chmod +x install.sh && sudo ./install.sh relay
+
+After setup, in your foreign 3x-ui panel:
+  Inbounds -> edit inbound -> External Proxy -> +
+  Dest = <RELAY_IP>, Port = <listen port>, Force TLS = same (REALITY) / tls (XHTTP)
+EOF
+    else
+        cat <<'EOF'
+Что делает режим Relay:
+  Прозрачный L4-проброс трафика (TCP + опционально UDP) через Nginx Stream
+  на зарубежный VPS с 3x-ui — без панели и без SSL-сертификатов.
+
+Если на российском VPS не открывается GitHub (Connection timed out):
+  1) На своём ПК (или зарубежном VPS) скачайте репозиторий и отправьте по scp:
+       git clone https://github.com/Vitalosy/3X-ui-vit.git
+       scp -r 3X-ui-vit root@<IP_РФ_VPS>:/root/
+     (Либо скачайте ZIP в браузере и залейте через WinSCP / FileZilla.)
+  2) На российском VPS запустите локально (GitHub не потребуется):
+       cd /root/3X-ui-vit && chmod +x install.sh && sudo ./install.sh relay
+
+После установки, в панели 3x-ui на зарубежном сервере:
+  Входящие -> нужный инбаунд -> External Proxy -> +
+  Dest = <IP_РФ_VPS>, Port = <порт>, Force TLS = same (REALITY) / tls (XHTTP)
+EOF
+    fi
+    printf '%s------------------------------------------------------------%s\n\n' "${C_CYAN}" "${C_RESET}"
+}
+
 run_relay_install() {
     require_root
     check_supported_os
+
+    show_relay_guide
+    if ! prompt_yn "$(t 'Continue installing Relay on this VPS?' 'Продолжить установку Relay на этом сервере?')" "y"; then
+        log_info "$(t 'Relay installation cancelled.' 'Установка Relay отменена.')"
+        return 0
+    fi
 
     local relay_ip
     relay_ip="$(detect_public_ipv4)"
