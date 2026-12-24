@@ -307,14 +307,19 @@ def add_warp_to_template(
     return json.dumps(tpl, indent=2)
 
 
-def fetch_happ_roscomvpn_deeplink() -> str:
-    """Fetch official RoscomVPN DEFAULT routing deeplink for Happ (best-effort)."""
-    url = "https://raw.githubusercontent.com/hydraponique/roscomvpn-routing/main/HAPP/DEFAULT.DEEPLINK"
+def fetch_roscomvpn_deeplink(client: str = "HAPP") -> str:
+    """Fetch official RoscomVPN DEFAULT routing deeplink for HAPP or INCY (best-effort)."""
+    url = f"https://raw.githubusercontent.com/hydraponique/roscomvpn-routing/main/{client}/DEFAULT.DEEPLINK"
     try:
         return urllib.request.urlopen(url, timeout=15).read().decode("utf-8").strip()
     except Exception as exc:  # pragma: no cover - network dependent
-        print(f"[WARN] Could not fetch RoscomVPN Happ deeplink, skipping: {exc}", file=sys.stderr)
+        print(f"[WARN] Could not fetch RoscomVPN {client} deeplink, skipping: {exc}", file=sys.stderr)
         return ""
+
+
+def fetch_happ_roscomvpn_deeplink() -> str:
+    """Backward-compatible wrapper for Happ DEFAULT routing deeplink."""
+    return fetch_roscomvpn_deeplink("HAPP")
 
 
 def provision(cfg: dict) -> dict:
@@ -347,7 +352,11 @@ def provision(cfg: dict) -> dict:
     enable_happ_routing = bool(cfg.get("enable_happ_routing", False))
     happ_routing_deeplink = cfg.get("happ_routing_deeplink", "")
     if enable_happ_routing and not happ_routing_deeplink:
-        happ_routing_deeplink = fetch_happ_roscomvpn_deeplink()
+        happ_routing_deeplink = fetch_roscomvpn_deeplink("HAPP")
+    enable_incy_routing = bool(cfg.get("enable_incy_routing", False))
+    incy_routing_deeplink = cfg.get("incy_routing_deeplink", "")
+    if enable_incy_routing and not incy_routing_deeplink:
+        incy_routing_deeplink = fetch_roscomvpn_deeplink("INCY")
     enable_hysteria2 = bool(cfg.get("enable_hysteria2", False))
     hy2_port = int(cfg.get("hy2_port", 443))
     hy2_password = cfg.get("hy2_password") or secrets.token_urlsafe(18)
@@ -620,6 +629,9 @@ def provision(cfg: dict) -> dict:
             if enable_happ_routing and happ_routing_deeplink:
                 settings_map["subEnableRouting"] = "true"
                 settings_map["subRoutingRules"] = happ_routing_deeplink
+            if enable_incy_routing and incy_routing_deeplink:
+                settings_map["subIncyEnableRouting"] = "true"
+                settings_map["subIncyRoutingRules"] = incy_routing_deeplink
             for k, v in settings_map.items():
                 upsert_setting(cur, k, v)
 

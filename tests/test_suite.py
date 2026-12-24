@@ -259,6 +259,8 @@ class TestProvisionXui(unittest.TestCase):
                         "block_ads": True,
                         "enable_happ_routing": True,
                         "happ_routing_deeplink": "happ://routing/onadd/TESTDATA",
+                        "enable_incy_routing": True,
+                        "incy_routing_deeplink": "incy://routing/onadd/TESTDATA",
                     }
                 )
             finally:
@@ -275,6 +277,8 @@ class TestProvisionXui(unittest.TestCase):
                 self.assertEqual(settings_map["subShowIdentityOnAllLinks"], "true")
                 self.assertEqual(settings_map["subEnableRouting"], "true")
                 self.assertEqual(settings_map["subRoutingRules"], "happ://routing/onadd/TESTDATA")
+                self.assertEqual(settings_map["subIncyEnableRouting"], "true")
+                self.assertEqual(settings_map["subIncyRoutingRules"], "incy://routing/onadd/TESTDATA")
                 self.assertEqual(settings_map["subHappExcludeApns"], "true")
                 tpl = json.loads(settings_map["xrayTemplateConfig"])
                 self.assertTrue(
