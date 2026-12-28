@@ -139,6 +139,7 @@ sudo ./install.sh relay
 
 ```bash
 sudo ./install.sh install           # Полная интерактивная установка
+sudo ./install.sh update            # Безопасное обновление на месте (автобэкап + 3x-ui/Xray + Geo + Nginx)
 sudo ./install.sh relay             # Режим Relay (проброс TCP/UDP без панели и сертификатов)
 sudo ./install.sh security          # Применить UFW + Fail2ban + BBR + ребут по понедельникам в 04:00
 sudo ./install.sh update-geo        # Обновить базы GeoIP / GeoSite (Loyalsoldier)

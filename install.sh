@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.8.0}"
+VIT_VERSION="${VIT_VERSION:-v2.9.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -335,6 +335,67 @@ show_status() {
     printf '\n'
 }
 
+run_in_place_update() {
+    require_root
+    [[ -f "$VIT_STATE_FILE" ]] || die "$(t 'State file not found (/opt/vit-xui/state.json). Run full install first.' \
+                                           'Файл state.json не найден. Сначала выполните полную установку.')"
+    local mode
+    mode="$(state_get mode || true)"
+    [[ "$mode" != "relay" ]] || die "$(t 'This VPS is in Relay mode; use `sudo ./install.sh relay` to update it.' \
+                                         'Этот сервер в режиме Relay; используйте `sudo ./install.sh relay`.')"
+
+    log_info "$(t 'In-place update: automatic backup -> 3x-ui/Xray binaries -> GeoIP/GeoSite -> Nginx config -> healthcheck.' \
+                  'Обновление на месте: автобэкап -> 3x-ui/Xray -> GeoIP/GeoSite -> Nginx -> проверка сервисов.')"
+    log_info "$(t 'Your clients, keys, subscriptions, routing, and WARP settings in x-ui.db will NOT be modified.' \
+                  'Клиенты, ключи, подписки, маршрутизация и WARP в x-ui.db НЕ изменяются.')"
+    if ! prompt_yn "$(t 'Proceed with in-place update?' 'Продолжить обновление?')" "y"; then
+        log_info "$(t 'Update cancelled.' 'Обновление отменено.')"
+        return 0
+    fi
+
+    # 1. Mandatory safety backup before touching anything
+    create_backup
+    local latest_backup=""
+    latest_backup="$(ls -1t "${BACKUP_DIR}"/vit-xui-backup-*.tar.gz 2>/dev/null | head -n 1 || true)"
+
+    # 2. Update 3x-ui + Xray-core binaries (SHA-256 verified, DB untouched)
+    install_3x_ui_binaries
+
+    # 3. Refresh GeoIP / GeoSite databases (best-effort)
+    update_geo_databases || log_warn "$(t 'Geo database update failed; continuing.' 'Не удалось обновить Geo-базы; продолжаем.')"
+
+    # 4. Restart x-ui with new binaries & geo DBs
+    systemctl restart x-ui
+    sleep 2
+
+    # 5. Update Nginx configs and panel favicon (graceful reload)
+    update_nginx_config
+
+    # 6. Update recorded version in state.json
+    python3 - "$VIT_STATE_FILE" "$VIT_VERSION" <<'PY'
+import json, sys
+path, ver = sys.argv[1], sys.argv[2]
+data = json.load(open(path))
+data["version"] = ver
+with open(path, "w") as f:
+    json.dump(data, f, indent=2)
+PY
+
+    # 7. Verify critical services
+    if ! systemctl is-active --quiet x-ui || ! systemctl is-active --quiet nginx; then
+        log_err "$(t 'Healthcheck failed after update!' 'Проверка сервисов после обновления не пройдена!')"
+        if [[ -n "$latest_backup" ]]; then
+            log_warn "$(t "Restore with: sudo ./install.sh restore ${latest_backup}" \
+                          "Откатиться можно командой: sudo ./install.sh restore ${latest_backup}")"
+        fi
+        exit 1
+    fi
+
+    show_status
+    log_ok "$(t "SUCCESS: updated to ${VIT_VERSION}. Backup saved: ${latest_backup}" \
+                "ГОТОВО: обновлено до ${VIT_VERSION}. Бэкап сохранён: ${latest_backup}")"
+}
+
 interactive_menu() {
     require_root
     printf 'Language / Язык: [1] Русский  [2] English : '
@@ -354,6 +415,7 @@ interactive_menu() {
         printf '  8. %s\n' "$(t 'Update GeoIP / GeoSite databases' 'Обновить базы GeoIP / GeoSite')"
         printf '  9. %s\n' "$(t 'Switch Hysteria 2 to native 3x-ui inbound (no Salamander)' 'Перенести Hysteria 2 в инбаунд 3x-ui (без Salamander)')"
         printf ' 10. %s\n' "$(t 'Update Nginx config without reinstall (graceful reload)' 'Обновить конфиг Nginx без переустановки (reload)')"
+        printf ' 11. %s\n' "$(t 'Update stack in-place (auto-backup + 3x-ui/Xray + Geo + Nginx)' 'Обновить всё на месте (бэкап + 3x-ui/Xray + Geo + Nginx)')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
@@ -380,6 +442,7 @@ interactive_menu() {
             8) update_geo_databases ;;
             9) switch_hy2_native ;;
             10) update_nginx_config ;;
+            11) run_in_place_update ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -395,10 +458,11 @@ main() {
         restore)    require_root; restore_backup "${2:-}" ;;
         update-geo)   require_root; update_geo_databases ;;
         update-nginx) require_root; update_nginx_config ;;
+        update)       run_in_place_update ;;
         hy2-native)   require_root; switch_hy2_native ;;
         status)       show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|relay|security|update-geo|update-nginx|hy2-native|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|update|relay|security|update-geo|update-nginx|hy2-native|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;
