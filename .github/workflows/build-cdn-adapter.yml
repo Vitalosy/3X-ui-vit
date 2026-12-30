@@ -1,0 +1,55 @@
+name: Build CDN Adapter
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "tools/cdn_adapter/**"
+      - ".github/workflows/build-cdn-adapter.yml"
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "tools/cdn_adapter/**"
+      - ".github/workflows/build-cdn-adapter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/cdn_adapter
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Run unit tests
+        run: go test -race -v ./...
+
+      - name: Build static Linux binaries (amd64 & arm64)
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/vit-cdn-adapter-linux-amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/vit-cdn-adapter-linux-arm64 .
+          (cd dist && sha256sum vit-cdn-adapter-linux-amd64 vit-cdn-adapter-linux-arm64 > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vit-cdn-adapter
+          path: tools/cdn_adapter/dist/*
+
+      - name: Publish release assets on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: tools/cdn_adapter/dist/*
