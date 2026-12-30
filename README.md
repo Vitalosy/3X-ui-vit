@@ -145,6 +145,8 @@ sudo ./install.sh security          # Применить UFW + Fail2ban + BBR + 
 sudo ./install.sh update-geo        # Обновить базы GeoIP / GeoSite (Loyalsoldier)
 sudo ./install.sh update-nginx      # Обновить конфиг Nginx и фавикон без переустановки (graceful reload)
 sudo ./install.sh hy2-native        # Перенести Hysteria 2 из vit-hysteria2 внутрь инбаундов 3x-ui (без Salamander)
+sudo ./install.sh enable-cdn        # Включить опциональный Selectel CDN (отдельный XHTTP + VLESS Encryption + адаптер)
+sudo ./install.sh disable-cdn       # Отключить Selectel CDN (остановить адаптер и убрать инбаунд)
 sudo ./install.sh backup            # Создать резервную копию в /root/vit-xui-backups/
 sudo ./install.sh restore <file>    # Восстановить из резервной копии
 sudo ./install.sh status            # Проверить состояние сервисов

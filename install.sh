@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.9.0}"
+VIT_VERSION="${VIT_VERSION:-v2.10.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,6 +55,8 @@ source "${VIT_SRC_DIR}/lib/security.sh"
 source "${VIT_SRC_DIR}/lib/backup.sh"
 # shellcheck source=lib/relay.sh
 source "${VIT_SRC_DIR}/lib/relay.sh"
+# shellcheck source=lib/cdn_selectel.sh
+source "${VIT_SRC_DIR}/lib/cdn_selectel.sh"
 
 banner() {
     printf '\n%s============================================================%s\n' "${C_CYAN}" "${C_RESET}"
@@ -142,6 +144,27 @@ run_full_install() {
         XHTTP_MODE="packet-up"
     fi
 
+    ENABLE_SELECTEL_CDN="n"
+    CDN_ORIGIN_DOMAIN=""
+    CDN_DOMAIN=""
+    if prompt_yn "$(t 'Enable Selectel CDN (separate XHTTP + adapter for white-list bypass)?' \
+                      'Включить Selectel CDN (отдельный XHTTP + адаптер для обхода белых списков)?')" "n"; then
+        ENABLE_SELECTEL_CDN="y"
+        log_warn "$(t 'Tip: use neutral domain names (e.g. static.*, assets.*), NOT vpn.* or panel.*' \
+                      'Совет: используйте нейтральные имена доменов (static.*, assets.*), НЕ vpn.* и НЕ panel.*')"
+        prompt_domain "$(t 'CDN origin domain (A-record -> this VPS, DNS only)' \
+                           'Домен источника CDN (A-запись -> этот VPS, DNS only)')" CDN_ORIGIN_DOMAIN
+        if [[ "$CDN_ORIGIN_DOMAIN" == "$PANEL_DOMAIN" || "$CDN_ORIGIN_DOMAIN" == "$REALITY_DOMAIN" ]]; then
+            die "$(t 'CDN origin domain must differ from Panel and REALITY domains.' \
+                     'Домен источника CDN должен отличаться от доменов панели и REALITY.')"
+        fi
+        prompt_domain "$(t 'CDN public domain (CNAME -> Selectel tech domain, DNS only)' \
+                           'Публичный домен CDN (CNAME -> технический домен Selectel, DNS only)')" CDN_DOMAIN
+        if [[ "$CDN_DOMAIN" == "$CDN_ORIGIN_DOMAIN" || "$CDN_DOMAIN" == "$PANEL_DOMAIN" || "$CDN_DOMAIN" == "$REALITY_DOMAIN" ]]; then
+            die "$(t 'CDN public domain must be unique.' 'Публичный домен CDN должен быть уникальным.')"
+        fi
+    fi
+
     ENABLE_HY2_OBFS="n"
     ENABLE_HY2_PORT_HOPPING="n"
     if [[ "$ENABLE_HYSTERIA2" == "y" ]]; then
@@ -181,6 +204,12 @@ run_full_install() {
     HTTPS_INTERNAL_PORT="$(pick_free_port 46002 48000)"
     MTR_PORT="$(pick_free_port 48001 49500)"
     AGH_WEB_PORT="$(pick_free_port 49501 51000)"
+    CDN_XHTTP_PORT="0"
+    CDN_ADAPTER_PORT="0"
+    if [[ "$ENABLE_SELECTEL_CDN" == "y" ]]; then
+        CDN_XHTTP_PORT="$(pick_free_port 51001 52000)"
+        CDN_ADAPTER_PORT="$(pick_free_port 52001 53000)"
+    fi
 
     PANEL_USER="vit_$(rand_hex 3)"
     PANEL_PASS="$(rand_alnum 20)"
@@ -196,11 +225,13 @@ run_full_install() {
     AGH_PATH="$(rand_hex 10)"
     HY2_URI=""
     AWG_PUBLIC_KEY=""
+    VLESS_CDN_URI=""
 
     export PANEL_DOMAIN REALITY_DOMAIN PANEL_PORT PANEL_PATH PANEL_USER PANEL_PASS
     export SUB_PORT SUB_PATH REALITY_PORT REALITY_COVER_PORT XHTTP_PORT XHTTP_PATH
     export REALITY_FLOW XHTTP_MODE HY2_PASSWORD HY2_OBFS_PASSWORD
     export ENABLE_HYSTERIA2 ENABLE_AMNEZIAWG AWG_PORT
+    export ENABLE_SELECTEL_CDN CDN_ORIGIN_DOMAIN CDN_DOMAIN CDN_XHTTP_PORT CDN_ADAPTER_PORT
     export XHTTP_XMUX="y" BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS ENABLE_WARP
     export SUB_TITLE="VPN" ENABLE_HAPP_ROUTING="y" ENABLE_INCY_ROUTING="y"
 
@@ -208,6 +239,9 @@ run_full_install() {
     configure_nginx_base
     issue_tls_certificate "$PANEL_DOMAIN" "${ACME_EMAIL:-}"
     issue_tls_certificate "$REALITY_DOMAIN" "${ACME_EMAIL:-}"
+    if [[ "$ENABLE_SELECTEL_CDN" == "y" ]]; then
+        issue_tls_certificate "$CDN_ORIGIN_DOMAIN" "${ACME_EMAIL:-}"
+    fi
     install_certbot_deploy_hook
 
     install_3x_ui_binaries
@@ -215,7 +249,13 @@ run_full_install() {
     install_hysteria2
     install_mtr_backend
     install_adguard_home
+    if [[ "$ENABLE_SELECTEL_CDN" == "y" ]]; then
+        install_selectel_cdn_adapter
+    fi
     render_nginx_stack
+    if [[ "$ENABLE_SELECTEL_CDN" == "y" ]]; then
+        verify_selectel_cdn_local "$CDN_ORIGIN_DOMAIN"
+    fi
 
     if [[ "$ENABLE_SWAP" == "y" ]]; then
         ensure_swap_file
@@ -262,6 +302,12 @@ print(json.dumps({
     "adguard": "${ENABLE_ADGUARD}" == "y",
     "agh_web_port": ${AGH_WEB_PORT},
     "agh_path": "${AGH_PATH}",
+    "cdn_selectel": "${ENABLE_SELECTEL_CDN}" == "y",
+    "cdn_origin_domain": "${CDN_ORIGIN_DOMAIN}",
+    "cdn_domain": "${CDN_DOMAIN}",
+    "cdn_xhttp_port": ${CDN_XHTTP_PORT},
+    "cdn_adapter_port": ${CDN_ADAPTER_PORT},
+    "cdn_token_file": "${CDN_TOKEN_FILE}",
 }, indent=2))
 PY
 
@@ -315,6 +361,10 @@ DoT Endpoint:   tls://${PANEL_DOMAIN}:853
 EOF
     fi
 
+    if [[ "$ENABLE_SELECTEL_CDN" == "y" ]]; then
+        print_selectel_cdn_checklist "$CDN_ORIGIN_DOMAIN" "$CDN_DOMAIN" >> "$VIT_CREDS_FILE"
+    fi
+
     chmod 0600 "$VIT_CREDS_FILE"
     chown root:root "$VIT_CREDS_FILE"
 
@@ -327,7 +377,7 @@ EOF
 show_status() {
     local svc
     printf '\n'
-    for svc in nginx x-ui vit-hysteria2 vit-mtr vit-adguard fail2ban vit-weekly-reboot.timer; do
+    for svc in nginx x-ui vit-hysteria2 vit-mtr vit-adguard vit-cdn-adapter fail2ban vit-weekly-reboot.timer; do
         if systemctl list-unit-files "$svc" --no-legend 2>/dev/null | grep -q "$svc"; then
             printf '  %-28s : %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
         fi
@@ -416,6 +466,8 @@ interactive_menu() {
         printf '  9. %s\n' "$(t 'Switch Hysteria 2 to native 3x-ui inbound (no Salamander)' 'Перенести Hysteria 2 в инбаунд 3x-ui (без Salamander)')"
         printf ' 10. %s\n' "$(t 'Update Nginx config without reinstall (graceful reload)' 'Обновить конфиг Nginx без переустановки (reload)')"
         printf ' 11. %s\n' "$(t 'Update stack in-place (auto-backup + 3x-ui/Xray + Geo + Nginx)' 'Обновить всё на месте (бэкап + 3x-ui/Xray + Geo + Nginx)')"
+        printf ' 12. %s\n' "$(t 'Enable Selectel CDN (add CDN XHTTP inbound + adapter)' 'Включить Selectel CDN (добавить CDN XHTTP + адаптер)')"
+        printf ' 13. %s\n' "$(t 'Disable Selectel CDN (stop adapter & remove inbound)' 'Отключить Selectel CDN (остановить адаптер и удалить инбаунд)')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
@@ -443,6 +495,8 @@ interactive_menu() {
             9) switch_hy2_native ;;
             10) update_nginx_config ;;
             11) run_in_place_update ;;
+            12) enable_selectel_cdn ;;
+            13) disable_selectel_cdn ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -460,9 +514,11 @@ main() {
         update-nginx) require_root; update_nginx_config ;;
         update)       run_in_place_update ;;
         hy2-native)   require_root; switch_hy2_native ;;
+        enable-cdn)   enable_selectel_cdn ;;
+        disable-cdn)  disable_selectel_cdn ;;
         status)       show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|update|relay|security|update-geo|update-nginx|hy2-native|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|update|relay|security|update-geo|update-nginx|hy2-native|enable-cdn|disable-cdn|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;

@@ -134,6 +134,9 @@ print(json.dumps({
     "enable_amneziawg": os.environ.get("ENABLE_AMNEZIAWG", "y") == "y",
     "awg_port": int(os.environ.get("AWG_PORT", "51820")),
     "awg_public_host": os.environ["REALITY_DOMAIN"],
+    "enable_selectel_cdn": os.environ.get("ENABLE_SELECTEL_CDN", "n") == "y",
+    "cdn_domain": os.environ.get("CDN_DOMAIN", ""),
+    "cdn_xhttp_port": int(os.environ.get("CDN_XHTTP_PORT", "0") or 0),
 }))
 PY
     )"
@@ -144,6 +147,7 @@ PY
     CLIENT_SUB_ID="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sub_id"])')"
     HY2_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("hysteria2_uri", ""))')"
     AWG_PUBLIC_KEY="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("amneziawg_public_key", ""))')"
+    VLESS_CDN_URI="$(printf '%s' "$prov_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("vless_cdn_uri", ""))')"
 
     # If using native 3x-ui Hysteria 2 inbound, stop standalone vit-hysteria2 to free UDP 443
     if [[ -n "$HY2_URI" ]] && systemctl list-unit-files vit-hysteria2.service --no-legend 2>/dev/null | grep -q vit-hysteria2; then

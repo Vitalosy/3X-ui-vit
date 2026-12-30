@@ -24,12 +24,16 @@ create_backup() {
 
     local -a paths=(
         /opt/vit-xui/state.json
+        /etc/vit-xui/selectel.token
+        /etc/nginx/conf.d/00-vit-cdn-map.conf
         /etc/nginx/sites-available
         /etc/nginx/sites-enabled
         /etc/nginx/stream.d
         /etc/letsencrypt
         /var/www/vit-sites
         /etc/hysteria2
+        /etc/systemd/system/vit-cdn-adapter.service
+        /opt/vit-xui/cdn-adapter
         /opt/AdGuardHome/AdGuardHome.yaml
     )
 
@@ -81,7 +85,7 @@ restore_backup() {
         rollback_archive="$(find "${tmp_dir}/pre-restore" -name '*.tar.gz' 2>/dev/null | head -n 1 || true)"
     fi
 
-    systemctl stop x-ui vit-hysteria2 vit-adguard 2>/dev/null || true
+    systemctl stop x-ui vit-hysteria2 vit-adguard vit-cdn-adapter 2>/dev/null || true
 
     cp -a "${tmp_dir}/snapshot/." /
 
@@ -102,5 +106,6 @@ restore_backup() {
     systemctl start x-ui
     systemctl is-enabled --quiet vit-hysteria2 2>/dev/null && systemctl start vit-hysteria2 || true
     systemctl is-enabled --quiet vit-adguard 2>/dev/null && systemctl start vit-adguard || true
+    systemctl is-enabled --quiet vit-cdn-adapter 2>/dev/null && systemctl start vit-cdn-adapter || true
     log_ok "$(t 'Backup restored and services restarted.' 'Резервная копия восстановлена, сервисы перезапущены.')"
 }

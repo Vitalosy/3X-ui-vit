@@ -124,11 +124,18 @@ render_nginx_stack() {
     fi
 
     # 1. Stream SNI router on TCP 443
+    local cdn_sni_line="" stream_timeout="10m"
+    if [[ "${ENABLE_SELECTEL_CDN:-n}" == "y" && -n "${CDN_ORIGIN_DOMAIN:-}" ]]; then
+        cdn_sni_line="    ${CDN_ORIGIN_DOMAIN}  127.0.0.1:${HTTPS_INTERNAL_PORT};"
+        stream_timeout="1d"
+    fi
+
     cat > /etc/nginx/stream.d/vit-sni-router.conf <<EOF
 # Managed by 3X-ui-vit — Layer-4 SNI Router
 map \$ssl_preread_server_name \$vit_sni_backend {
     ${REALITY_DOMAIN}  127.0.0.1:${REALITY_PORT};
     ${PANEL_DOMAIN}    127.0.0.1:${HTTPS_INTERNAL_PORT};
+${cdn_sni_line}
     default            127.0.0.1:${HTTPS_INTERNAL_PORT};
 }
 
@@ -137,7 +144,7 @@ server {
 ${v6_443}
     ssl_preread on;
     proxy_connect_timeout 10s;
-    proxy_timeout 10m;
+    proxy_timeout ${stream_timeout};
     proxy_protocol on;
     proxy_pass \$vit_sni_backend;
 }
@@ -322,6 +329,71 @@ EOF
     ln -sf /etc/nginx/sites-available/vit-reality-cover.conf /etc/nginx/sites-enabled/vit-reality-cover.conf
     ln -sf /etc/nginx/sites-available/vit-panel.conf /etc/nginx/sites-enabled/vit-panel.conf
 
+    # 4. Optional Selectel CDN origin virtual host
+    if [[ "${ENABLE_SELECTEL_CDN:-n}" == "y" && -n "${CDN_ORIGIN_DOMAIN:-}" && -f "${CDN_TOKEN_FILE:-/etc/vit-xui/selectel.token}" && -s "${CDN_ADAPTER_ROUTES:-/opt/vit-xui/cdn-adapter/routes.inc}" ]]; then
+        local cdn_token nginx_ver http2_listen="ssl proxy_protocol" http2_dir="    http2 on;"
+        cdn_token="$(cat "${CDN_TOKEN_FILE:-/etc/vit-xui/selectel.token}")"
+        [[ "$cdn_token" =~ ^[0-9a-f]{64}$ ]] || die "Invalid X-Origin-Auth token format."
+
+        nginx_ver="$(nginx -v 2>&1 | sed -n 's/.*nginx\/\([0-9.]*\).*/\1/p')"
+        if [[ -n "$nginx_ver" ]] && printf '%s\n%s\n' "$nginx_ver" "1.25.0" | sort -V | head -n1 | grep -qx "$nginx_ver"; then
+            http2_listen="ssl http2 proxy_protocol"
+            http2_dir=""
+        fi
+
+        if ! nginx -T 2>/dev/null | grep -qE '^[[:space:]]*map_hash_bucket_size[[:space:]]'; then
+            printf 'map_hash_bucket_size 128;\n' > /etc/nginx/conf.d/00-vit-cdn-map.conf
+        fi
+
+        cat > /etc/nginx/sites-available/vit-cdn-origin.conf <<EOF
+# Managed by 3X-ui-vit — Selectel CDN Origin (XHTTP + gzip stream adapter)
+log_format vit_cdn_xhttp '\$time_iso8601 method=\$request_method protocol=\$server_protocol status=\$status bytes=\$body_bytes_sent upstream=\$upstream_status request_time=\$request_time upstream_time=\$upstream_response_time';
+
+map \$http_x_origin_auth \$vit_cdn_allowed {
+    default 0;
+    "${cdn_token}" 1;
+}
+
+server {
+    listen 127.0.0.1:${HTTPS_INTERNAL_PORT} ${http2_listen};
+${http2_dir}
+    server_name ${CDN_ORIGIN_DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${CDN_ORIGIN_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${CDN_ORIGIN_DOMAIN}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    client_max_body_size 2m;
+    access_log /var/log/nginx/vit-cdn-access.log vit_cdn_xhttp;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    include ${CDN_ADAPTER_ROUTES:-/opt/vit-xui/cdn-adapter/routes.inc};
+
+    location = /assets/player.js {
+        root ${CDN_ASSET_ROOT:-/var/www/vit-sites/cdn-origin};
+        types { text/javascript js; }
+        gzip off;
+    }
+
+    location ^~ /assets/player.js/ {
+        rewrite ^/assets/player[.]js/(.*)\$ /api/stream-v2/\$1 last;
+    }
+
+    location = /healthz {
+        if (\$vit_cdn_allowed = 0) { return 404; }
+        default_type text/plain;
+        add_header Cache-Control "no-store, private" always;
+        return 200 "ready \$request_id\n";
+    }
+
+    location / { return 404; }
+}
+EOF
+        ln -sf /etc/nginx/sites-available/vit-cdn-origin.conf /etc/nginx/sites-enabled/vit-cdn-origin.conf
+    else
+        rm -f /etc/nginx/sites-enabled/vit-cdn-origin.conf
+    fi
+
     nginx -t || die "Nginx configuration test failed."
     systemctl reload nginx || systemctl restart nginx
     log_ok "$(t 'Nginx SNI router and HTTPS virtual hosts configured.' 'Nginx SNI-маршрутизатор и HTTPS-хосты настроены.')"
@@ -356,6 +428,12 @@ fields = {
     "ENABLE_ADGUARD": "y" if s.get("adguard") else "n",
     "AGH_WEB_PORT": str(s.get("agh_web_port", 0)),
     "AGH_PATH": str(s.get("agh_path", "")),
+    "ENABLE_SELECTEL_CDN": "y" if s.get("cdn_selectel") else "n",
+    "CDN_ORIGIN_DOMAIN": str(s.get("cdn_origin_domain", "")),
+    "CDN_DOMAIN": str(s.get("cdn_domain", "")),
+    "CDN_XHTTP_PORT": str(s.get("cdn_xhttp_port", 0)),
+    "CDN_ADAPTER_PORT": str(s.get("cdn_adapter_port", 0)),
+    "CDN_TOKEN_FILE": str(s.get("cdn_token_file", "/etc/vit-xui/selectel.token")),
 }
 for k, v in fields.items():
     print(f"{k}={shlex.quote(v)}")

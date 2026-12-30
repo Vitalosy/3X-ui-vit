@@ -39,6 +39,122 @@ def generate_x25519(xray_bin: str) -> tuple[str, str]:
     return priv.group(1), pub.group(1)
 
 
+def generate_vlessenc(xray_bin: str) -> tuple[str, str]:
+    """Generate a VLESS Encryption X25519 (native) keypair using `xray vlessenc`."""
+    proc = subprocess.run([xray_bin, "vlessenc"], capture_output=True, text=True, check=True)
+    text = proc.stdout + "\n" + proc.stderr
+    dec_val = ""
+    enc_val = ""
+    in_x25519 = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if "Authentication:" in line:
+            in_x25519 = "X25519" in line
+            continue
+        if not in_x25519:
+            continue
+        if line.startswith('"decryption":') or line.startswith("decryption:"):
+            candidate = line.split(":", 1)[1].strip().strip('",')
+            if candidate.startswith("mlkem768x25519plus.native."):
+                dec_val = candidate
+        elif line.startswith('"encryption":') or line.startswith("encryption:"):
+            candidate = line.split(":", 1)[1].strip().strip('",')
+            if candidate.startswith("mlkem768x25519plus.native."):
+                enc_val = candidate
+        if dec_val and enc_val:
+            return dec_val, enc_val
+    raise RuntimeError(f"Failed to parse X25519 keys from `{xray_bin} vlessenc`:\n{text}")
+
+
+def build_selectel_cdn_inbound(
+    cdn_domain: str,
+    cdn_xhttp_port: int,
+    client_email: str,
+    sub_id: str,
+    xray_bin: str,
+) -> tuple[str, str, str, str]:
+    """Build (settings_json, stream_json, client_uuid, vless_cdn_uri) for Selectel CDN XHTTP."""
+    dec_key, enc_key = generate_vlessenc(xray_bin)
+    client_uuid = str(uuid.uuid4())
+
+    settings_json = json.dumps(
+        {
+            "clients": [
+                {
+                    "id": client_uuid,
+                    "flow": "",
+                    "email": f"{client_email}-cdn",
+                    "limitIp": 0,
+                    "totalGB": 0,
+                    "expiryTime": 0,
+                    "enable": True,
+                    "subId": sub_id,
+                    "reset": 0,
+                }
+            ],
+            "decryption": dec_key,
+            "fallbacks": [],
+        },
+        separators=(",", ":"),
+    )
+
+    stream_json = json.dumps(
+        {
+            "network": "xhttp",
+            "security": "none",
+            "externalProxy": [
+                {
+                    "forceTls": "tls",
+                    "dest": cdn_domain,
+                    "port": 443,
+                    "remark": "Selectel CDN",
+                }
+            ],
+            "xhttpSettings": {
+                "path": "/api/stream",
+                "mode": "packet-up",
+                "xPaddingBytes": "100-1000",
+                "xPaddingHeader": "X-Request-Meta",
+                "xPaddingMethod": "tokenish",
+                "xPaddingObfsMode": True,
+                "xPaddingPlacement": "header",
+            },
+        },
+        separators=(",", ":"),
+    )
+
+    extra_json = json.dumps(
+        {
+            "host": cdn_domain,
+            "mode": "packet-up",
+            "path": "/assets/player.js",
+            "xPaddingBytes": "100-1000",
+            "xPaddingHeader": "X-Request-Meta",
+            "xPaddingMethod": "tokenish",
+            "xPaddingObfsMode": True,
+            "xPaddingPlacement": "header",
+        },
+        separators=(",", ":"),
+    )
+
+    cdn_q = urllib.parse.urlencode(
+        {
+            "type": "xhttp",
+            "encryption": enc_key,
+            "security": "tls",
+            "sni": cdn_domain,
+            "host": cdn_domain,
+            "path": "/assets/player.js",
+            "mode": "packet-up",
+            "fp": "firefox",
+            "alpn": "h2",
+            "extra": extra_json,
+        }
+    )
+    cdn_uri = f"vless://{client_uuid}@{cdn_domain}:443?{cdn_q}#Selectel%20CDN"
+    return settings_json, stream_json, client_uuid, cdn_uri
+
+
 def generate_wg_keypair(xray_bin: str) -> tuple[str, str]:
     """Generate a WireGuard/AmneziaWG base64 X25519 keypair using `xray x25519`."""
     priv_raw, pub_raw = generate_x25519(xray_bin)
@@ -365,6 +481,9 @@ def provision(cfg: dict) -> dict:
     awg_subnet_ip = cfg.get("awg_subnet_ip", "10.8.1.0")
     awg_subnet_cidr = int(cfg.get("awg_subnet_cidr", 24))
     awg_public_host = cfg.get("awg_public_host", reality_domain)
+    enable_selectel_cdn = bool(cfg.get("enable_selectel_cdn", False))
+    cdn_domain = str(cfg.get("cdn_domain", "")).strip()
+    cdn_xhttp_port = int(cfg.get("cdn_xhttp_port", 0))
 
     priv_key, pub_key = generate_x25519(xray_bin)
     client_uuid_reality = str(uuid.uuid4())
@@ -657,7 +776,7 @@ def provision(cfg: dict) -> dict:
 
             # Remove previous vit-managed inbounds cleanly if re-provisioning
             cur.execute(
-                "DELETE FROM inbounds WHERE tag IN ('vit-vless-reality', 'vit-vless-xhttp', 'vit-hysteria2', 'vit-amneziawg')"
+                "DELETE FROM inbounds WHERE tag IN ('vit-vless-reality', 'vit-vless-xhttp', 'vit-vless-xhttp-cdn', 'vit-hysteria2', 'vit-amneziawg')"
             )
 
             # Insert VLESS REALITY + VLESS XHTTP (+ optional native Hysteria 2 & AmneziaWG 3.1)
@@ -686,6 +805,29 @@ def provision(cfg: dict) -> dict:
                     sniffing_json,
                 ),
             ]
+            if enable_selectel_cdn and cdn_domain and cdn_xhttp_port > 0:
+                cdn_settings_json, cdn_stream_json, _cdn_uuid, vless_cdn_uri = build_selectel_cdn_inbound(
+                    cdn_domain=cdn_domain,
+                    cdn_xhttp_port=cdn_xhttp_port,
+                    client_email=client_email,
+                    sub_id=sub_id,
+                    xray_bin=xray_bin,
+                )
+                base_rows.append(
+                    (
+                        "Selectel CDN XHTTP",
+                        "127.0.0.1",
+                        cdn_xhttp_port,
+                        "vless",
+                        cdn_settings_json,
+                        cdn_stream_json,
+                        "vit-vless-xhttp-cdn",
+                        sniffing_json,
+                    )
+                )
+            else:
+                vless_cdn_uri = ""
+
             if enable_hysteria2:
                 base_rows.append(
                     (
@@ -783,6 +925,8 @@ def provision(cfg: dict) -> dict:
         out["amneziawg_port"] = awg_port
         out["amneziawg_public_key"] = awg_server_pub
         out["amneziawg_endpoint"] = f"{awg_public_host}:{awg_port}"
+    if enable_selectel_cdn and vless_cdn_uri:
+        out["vless_cdn_uri"] = vless_cdn_uri
     out["warp_enabled"] = bool(warp_outbound)
     return out
 
@@ -898,10 +1042,91 @@ def add_native_hysteria2_inbound(cfg: dict) -> dict:
     }
 
 
+def add_selectel_cdn_inbound(cfg: dict) -> dict:
+    """Upsert only the `vit-vless-xhttp-cdn` inbound without touching other inbounds."""
+    db_path = cfg["db_path"]
+    xray_bin = cfg["xray_bin"]
+    cdn_domain = cfg["cdn_domain"]
+    cdn_xhttp_port = int(cfg["cdn_xhttp_port"])
+    client_email = cfg.get("client_email", "vit-main")
+    sub_id = cfg.get("sub_id") or secrets.token_hex(12)
+
+    cdn_settings_json, cdn_stream_json, _cdn_uuid, vless_cdn_uri = build_selectel_cdn_inbound(
+        cdn_domain=cdn_domain,
+        cdn_xhttp_port=cdn_xhttp_port,
+        client_email=client_email,
+        sub_id=sub_id,
+        xray_bin=xray_bin,
+    )
+    sniffing_json = json.dumps(
+        {
+            "enabled": True,
+            "destOverride": ["http", "tls", "quic", "fakedns"],
+            "metadataOnly": False,
+            "routeOnly": False,
+        },
+        separators=(",", ":"),
+    )
+
+    conn = sqlite3.connect(db_path)
+    try:
+        with conn:
+            cur = conn.cursor()
+            inbound_cols = {row[1] for row in cur.execute("PRAGMA table_info(inbounds)").fetchall()}
+            cur.execute("DELETE FROM inbounds WHERE tag = 'vit-vless-xhttp-cdn'")
+            row_data = {
+                "user_id": 1,
+                "up": 0,
+                "down": 0,
+                "total": 0,
+                "remark": "Selectel CDN XHTTP",
+                "enable": 1,
+                "expiry_time": 0,
+                "listen": "127.0.0.1",
+                "port": cdn_xhttp_port,
+                "protocol": "vless",
+                "settings": cdn_settings_json,
+                "stream_settings": cdn_stream_json,
+                "tag": "vit-vless-xhttp-cdn",
+                "sniffing": sniffing_json,
+            }
+            if "allocate" in inbound_cols:
+                row_data["allocate"] = json.dumps(
+                    {"strategy": "always", "refresh": 5, "concurrency": 3},
+                    separators=(",", ":"),
+                )
+            cols = [c for c in row_data if c in inbound_cols]
+            placeholders = ",".join("?" for _ in cols)
+            cur.execute(
+                f"INSERT INTO inbounds ({','.join(cols)}) VALUES ({placeholders})",
+                [row_data[c] for c in cols],
+            )
+    finally:
+        conn.close()
+
+    return {"vless_cdn_uri": vless_cdn_uri, "sub_id": sub_id}
+
+
+def remove_selectel_cdn_inbound(cfg: dict) -> dict:
+    """Delete only the `vit-vless-xhttp-cdn` inbound."""
+    conn = sqlite3.connect(cfg["db_path"])
+    try:
+        with conn:
+            conn.execute("DELETE FROM inbounds WHERE tag = 'vit-vless-xhttp-cdn'")
+    finally:
+        conn.close()
+    return {"removed": True}
+
+
 def main() -> int:
     cfg = json.load(sys.stdin)
-    if cfg.get("mode") == "hy2-native":
+    mode = cfg.get("mode")
+    if mode == "hy2-native":
         result = add_native_hysteria2_inbound(cfg)
+    elif mode == "cdn-enable":
+        result = add_selectel_cdn_inbound(cfg)
+    elif mode == "cdn-disable":
+        result = remove_selectel_cdn_inbound(cfg)
     else:
         result = provision(cfg)
     print(json.dumps(result))
