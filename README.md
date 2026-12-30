@@ -29,6 +29,7 @@
   * **Fail2ban** для актуальных SSH-портов.
   * **Автообновления безопасности** (`unattended-upgrades`, `Automatic-Reboot "false"`) + **еженедельная условная перезагрузка по понедельникам в 04:00** (`vit-weekly-reboot.timer`, срабатывает только при наличии `/var/run/reboot-required`).
 * **Режим Relay (`sudo ./install.sh relay`):** лёгкий L4-проброс трафика (`TCP 443` + опционально `UDP 443` для Hysteria2) через Nginx Stream на зарубежный сервер (поддерживаются **IPv4, IPv6 и домены**) **без панели 3x-ui и без SSL-сертификатов** — идеально для входного VPS в РФ.
+* **Selectel CDN (`lib/cdn_selectel.sh`, `tools/cdn_adapter/`, опционально):** собственный MIT Go-адаптер (`amd64`/`arm64`, `vit-cdn-adapter.service`), отдельный инбаунд **`vit-vless-xhttp-cdn`** с **`VLESS Encryption`** (`mlkem768x25519plus`) и общим `subId`, маскировка через `player.js` и защита origin заголовком `X-Origin-Auth`. Включается только по запросу (`sudo ./install.sh enable-cdn` / `disable-cdn`).
 * **Backup & Restore (`lib/backup.sh`):** горячий снимок SQLite + конфиги + сертификаты + сайты с внутренней проверкой `SHA256SUMS` и автоматическим откатом при ошибке `nginx -t`.
 
 ---
@@ -132,6 +133,20 @@ chmod +x install.sh
 sudo ./install.sh relay
 ```
 *(Можно также скачать ZIP-архив в браузере и загрузить через WinSCP / FileZilla.)*
+
+### Режим Selectel CDN (опционально)
+
+Позволяет пускать **VLESS XHTTP** через **Selectel CDN** (устойчивость к блокировкам IP/подсетей) без вмешательства в остальные инбаунды:
+
+```bash
+sudo ./install.sh enable-cdn    # Включить Selectel CDN (скачает Go-адаптер с проверкой SHA-256)
+sudo ./install.sh disable-cdn   # Полностью отключить Selectel CDN и убрать инбаунд
+```
+
+* Используется собственный Go-адаптер `vit-cdn-adapter` (`tools/cdn_adapter/`, MIT, сборки `amd64`/`arm64` из GitHub Releases).
+* Создаётся отдельный инбаунд **`vit-vless-xhttp-cdn`** с **`VLESS Encryption`** (`mlkem768x25519plus`) и общим `subId` — автоматически попадает в ту же подписку.
+* Origin защищён заголовком `X-Origin-Auth`, клиентские запросы маскируются под `player.js`.
+* По умолчанию при обычной установке **выключен** (`[y/N]`).
 
 ### CLI-команды
 
