@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.10.1}"
+VIT_VERSION="${VIT_VERSION:-v2.11.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -178,6 +178,9 @@ run_full_install() {
     BLOCK_ADS="n"
     prompt_yn "$(t 'Enable ad blocking in Xray routing (geosite:category-ads-all)?' 'Включить блокировку рекламы в маршрутизации Xray (geosite:category-ads-all)?')" "y" && BLOCK_ADS="y"
 
+    BLOCK_RU_OUTBOUND="n"
+    prompt_yn "$(t 'Block accidental outbound traffic to RU/gov-ru from foreign VPS (geosite:category-gov-ru, geoip:ru)?' 'Блокировать случайный выход с зарубежного VPS в РФ/госсайты (geosite:category-gov-ru, geoip:ru)?')" "n" && BLOCK_RU_OUTBOUND="y"
+
     ENABLE_WARP="n"
     prompt_yn "$(t 'Enable Cloudflare WARP outbound for YouTube (geosite:youtube -> warp)?' 'Включить Cloudflare WARP для YouTube (geosite:youtube -> warp)?')" "n" && ENABLE_WARP="y"
 
@@ -232,7 +235,7 @@ run_full_install() {
     export REALITY_FLOW XHTTP_MODE HY2_PASSWORD HY2_OBFS_PASSWORD
     export ENABLE_HYSTERIA2 ENABLE_AMNEZIAWG AWG_PORT
     export ENABLE_SELECTEL_CDN CDN_ORIGIN_DOMAIN CDN_DOMAIN CDN_XHTTP_PORT CDN_ADAPTER_PORT
-    export XHTTP_XMUX="y" BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS ENABLE_WARP
+    export XHTTP_XMUX="y" BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS BLOCK_RU_OUTBOUND ENABLE_WARP
     export SUB_TITLE="VPN" ENABLE_HAPP_ROUTING="y" ENABLE_INCY_ROUTING="y"
 
     deploy_cover_sites
@@ -297,6 +300,7 @@ print(json.dumps({
     "amneziawg": "${ENABLE_AMNEZIAWG}" == "y",
     "awg_port": ${AWG_PORT},
     "block_ads": "${BLOCK_ADS}" == "y",
+    "block_ru_outbound": "${BLOCK_RU_OUTBOUND}" == "y",
     "warp": "${ENABLE_WARP}" == "y",
     "swap": "${ENABLE_SWAP}" == "y",
     "adguard": "${ENABLE_ADGUARD}" == "y",
@@ -468,6 +472,7 @@ interactive_menu() {
         printf ' 11. %s\n' "$(t 'Update stack in-place (auto-backup + 3x-ui/Xray + Geo + Nginx)' 'Обновить всё на месте (бэкап + 3x-ui/Xray + Geo + Nginx)')"
         printf ' 12. %s\n' "$(t 'Enable Selectel CDN (add CDN XHTTP inbound + adapter)' 'Включить Selectel CDN (добавить CDN XHTTP + адаптер)')"
         printf ' 13. %s\n' "$(t 'Disable Selectel CDN (stop adapter & remove inbound)' 'Отключить Selectel CDN (остановить адаптер и удалить инбаунд)')"
+        printf ' 14. %s\n' "$(t 'Check YouTube 1 MiB stream playback from this VPS' 'Проверить загрузку 1 МиБ видеопотока YouTube с VPS')"
         printf '  0. %s\n\n' "$(t 'Exit' 'Выход')"
         printf '%s: ' "$(t 'Select option' 'Выберите пункт')"
         local choice=""
@@ -497,6 +502,7 @@ interactive_menu() {
             11) run_in_place_update ;;
             12) enable_selectel_cdn ;;
             13) disable_selectel_cdn ;;
+            14) check_youtube_stream || true ;;
             0) exit 0 ;;
             *) log_warn "$(t 'Invalid option.' 'Неверный пункт.')" ;;
         esac
@@ -516,9 +522,10 @@ main() {
         hy2-native)   require_root; switch_hy2_native ;;
         enable-cdn)   enable_selectel_cdn ;;
         disable-cdn)  disable_selectel_cdn ;;
+        check-yt)     check_youtube_stream ;;
         status)       show_status ;;
         --help|-h)
-            printf 'Usage: %s [install|update|relay|security|update-geo|update-nginx|hy2-native|enable-cdn|disable-cdn|backup [dir]|restore <file>|status]\n' "$0"
+            printf 'Usage: %s [install|update|relay|security|update-geo|update-nginx|hy2-native|enable-cdn|disable-cdn|check-yt|backup [dir]|restore <file>|status]\n' "$0"
             ;;
         "") interactive_menu ;;
         *)  die "Unknown command: $1 (use --help)" ;;

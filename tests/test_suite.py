@@ -381,6 +381,26 @@ class TestProvisionXui(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_block_ru_outbound_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "x-ui.db"
+            conn = sqlite3.connect(db)
+            try:
+                with conn:
+                    conn.execute("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, value TEXT)")
+                    cur = conn.cursor()
+                    tpl_off = json.loads(provision_xui._ensure_routing_template(cur, block_ru_outbound=False))
+                    self.assertFalse(any("geoip:ru" in (r.get("ip") or []) for r in tpl_off["routing"]["rules"]))
+                    tpl_on_raw = provision_xui._ensure_routing_template(cur, block_ru_outbound=True)
+                    provision_xui.upsert_setting(cur, "xrayTemplateConfig", tpl_on_raw)
+                    # Second call must be idempotent
+                    tpl_on = json.loads(provision_xui._ensure_routing_template(cur, block_ru_outbound=True))
+                    rules = tpl_on["routing"]["rules"]
+                    self.assertEqual(sum(1 for r in rules if "geosite:category-gov-ru" in (r.get("domain") or [])), 1)
+                    self.assertEqual(sum(1 for r in rules if "geoip:ru" in (r.get("ip") or [])), 1)
+            finally:
+                conn.close()
+
 
 class TestShellScripts(unittest.TestCase):
     def test_bash_syntax_and_lf_line_endings(self) -> None:

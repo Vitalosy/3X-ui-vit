@@ -124,6 +124,7 @@ print(json.dumps({
     "block_bittorrent": os.environ.get("BLOCK_BITTORRENT", "y") == "y",
     "block_private": os.environ.get("BLOCK_PRIVATE", "y") == "y",
     "block_ads": os.environ.get("BLOCK_ADS", "y") == "y",
+    "block_ru_outbound": os.environ.get("BLOCK_RU_OUTBOUND", "n") == "y",
     "enable_warp": os.environ.get("ENABLE_WARP", "n") == "y",
     "sub_title": os.environ.get("SUB_TITLE", "VPN"),
     "enable_happ_routing": os.environ.get("ENABLE_HAPP_ROUTING", "y") == "y",
@@ -387,4 +388,37 @@ EOF
     sleep 1
     systemctl is-active --quiet vit-mtr || die "vit-mtr service failed to start."
     log_ok "$(t "MTR backend active on 127.0.0.1:${MTR_PORT}." "MTR-бэкенд запущен на 127.0.0.1:${MTR_PORT}.")"
+}
+
+check_youtube_stream() {
+    log_info "$(t 'Checking YouTube 1 MiB video stream download from this VPS...' \
+                  'Проверка загрузки 1 МиБ видеопотока YouTube с этого VPS...')"
+    local ua='Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'
+    local visitor="" player="" stream_url="" result=""
+    visitor="$(curl -4 -fsSL -m 30 --connect-timeout 10 -A "$ua" 'https://www.youtube.com/watch?v=YE7VzlLtp-4' 2>/dev/null \
+        | sed -n 's/.*"VISITOR_DATA" *: *"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+    if [[ -z "$visitor" ]]; then
+        log_err "$(t 'Failed to fetch YouTube watch page / VISITOR_DATA.' 'Не удалось получить страницу YouTube / VISITOR_DATA.')"
+        return 1
+    fi
+    player="$(curl -4 -fsSL -m 30 --connect-timeout 10 -A "$ua" \
+        -H 'Content-Type: application/json' \
+        -H "X-Goog-Visitor-Id: ${visitor}" \
+        -d "{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.02\",\"visitorData\":\"${visitor}\"}},\"videoId\":\"YE7VzlLtp-4\"}" \
+        'https://www.youtube.com/youtubei/v1/player?prettyPrint=false' 2>/dev/null || true)"
+    stream_url="$(printf '%s' "$player" \
+        | grep -oE '"url" *: *"https://[^"]*googlevideo\.com/videoplayback[^"]*"' \
+        | head -n 1 | cut -d '"' -f 4 | sed 's/\\u0026/\&/g;s#\\/#/#g' || true)"
+    if [[ -z "$stream_url" ]]; then
+        log_err "$(t 'No playable googlevideo.com stream URL returned.' 'Не удалось получить ссылку на поток googlevideo.com.')"
+        return 1
+    fi
+    result="$(curl -4 -fsSL -m 30 --connect-timeout 10 -A "$ua" -r 0-1048575 -o /dev/null -w 'HTTP %{http_code}; bytes %{size_download}' "$stream_url" 2>/dev/null || true)"
+    printf '  %s\n' "$result"
+    if [[ "$result" == "HTTP 206; bytes 1048576" ]]; then
+        log_ok "$(t 'YouTube video stream check PASSED (1 MiB downloaded).' 'Проверка YouTube пройдена (1 МиБ видеопотока загружен).')"
+        return 0
+    fi
+    log_warn "$(t 'YouTube video stream check did not return full 1 MiB chunk.' 'YouTube вернул неполный фрагмент видеопотока.')"
+    return 1
 }

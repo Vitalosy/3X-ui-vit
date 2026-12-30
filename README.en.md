@@ -87,6 +87,8 @@ Credentials and generated connection links (`Panel URL`, subscriptions, `vless:/
 4. In the 3x-ui panel, open **Panel Settings → Telegram Bot**: enable the toggle, paste the **Bot Token** and **Chat ID**, enable scheduled database backups (e.g., `@daily`), click **Save**, and **Restart Panel**.
 5. Test immediately by sending `/backup` to your bot — it will reply with `x-ui.db`.
 
+> **iOS Tip:** Apple limits VPN Network Extensions to **50 MB RAM**. If heavy `XHTTP` drops inside **Happ** on older iPhones, try **INCY** (it already receives the same subscription and `RoscomVPN DEFAULT` routing) or switch to `VLESS REALITY` / `Hysteria 2`.
+
 > **Hysteria 2 & Salamander:**
 > - **Without Salamander** (`N` during install): Hysteria 2 is created **natively inside 3x-ui inbounds** (`UDP 443`).
 > - **With Salamander** (`y` during install): Hysteria 2 runs as a **standalone `vit-hysteria2` service** (not listed in the 3x-ui UI, link saved in `/root/vit-xui-credentials.txt`). Salamander obfuscates QUIC headers against DPI; modern clients (v2rayN, NekoBox, Happ, Mihomo, Shadowrocket) support it.

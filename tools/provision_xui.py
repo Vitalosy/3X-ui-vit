@@ -241,6 +241,7 @@ def _ensure_routing_template(
     block_bittorrent: bool = True,
     block_private: bool = True,
     block_ads: bool = False,
+    block_ru_outbound: bool = False,
 ) -> str:
     """Return xrayTemplateConfig JSON with idempotent default server-side blocking rules."""
     cur.execute("SELECT value FROM settings WHERE key = 'xrayTemplateConfig'")
@@ -308,6 +309,30 @@ def _ensure_routing_template(
             {
                 "type": "field",
                 "domain": ["geosite:category-ads-all"],
+                "outboundTag": block_tag,
+            }
+        )
+
+    if block_ru_outbound and not any(
+        isinstance(r, dict) and "geosite:category-gov-ru" in (r.get("domain") or [])
+        for r in rules
+    ):
+        rules.append(
+            {
+                "type": "field",
+                "domain": ["geosite:category-gov-ru"],
+                "outboundTag": block_tag,
+            }
+        )
+
+    if block_ru_outbound and not any(
+        isinstance(r, dict) and "geoip:ru" in (r.get("ip") or [])
+        for r in rules
+    ):
+        rules.append(
+            {
+                "type": "field",
+                "ip": ["geoip:ru"],
                 "outboundTag": block_tag,
             }
         )
@@ -462,6 +487,7 @@ def provision(cfg: dict) -> dict:
     block_bittorrent = bool(cfg.get("block_bittorrent", True))
     block_private = bool(cfg.get("block_private", True))
     block_ads = bool(cfg.get("block_ads", False))
+    block_ru_outbound = bool(cfg.get("block_ru_outbound", False))
     enable_warp = bool(cfg.get("enable_warp", False))
     warp_domains = cfg.get("warp_domains") or ["geosite:youtube"]
     sub_title = cfg.get("sub_title", "VPN")
@@ -757,7 +783,7 @@ def provision(cfg: dict) -> dict:
             for k, v in settings_map.items():
                 upsert_setting(cur, k, v)
 
-            if block_bittorrent or block_private or block_ads:
+            if block_bittorrent or block_private or block_ads or block_ru_outbound:
                 upsert_setting(
                     cur,
                     "xrayTemplateConfig",
@@ -766,6 +792,7 @@ def provision(cfg: dict) -> dict:
                         block_bittorrent=block_bittorrent,
                         block_private=block_private,
                         block_ads=block_ads,
+                        block_ru_outbound=block_ru_outbound,
                     ),
                 )
 
