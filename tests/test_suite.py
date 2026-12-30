@@ -144,6 +144,7 @@ class TestProvisionXui(unittest.TestCase):
                 )
                 self.assertEqual(xhttp_stream["xhttpSettings"]["xPaddingBytes"], "100-1000")
                 self.assertIn("xmux", xhttp_stream["xhttpSettings"])
+                self.assertEqual(xhttp_stream["sockopt"]["trustedXForwardedFor"], ["127.0.0.1"])
                 # Default routing block template (BitTorrent + geoip:private)
                 tpl = json.loads(settings["xrayTemplateConfig"])
                 rules = tpl["routing"]["rules"]

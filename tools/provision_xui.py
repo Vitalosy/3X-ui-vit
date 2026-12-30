@@ -606,6 +606,9 @@ def provision(cfg: dict) -> dict:
                 }
             ],
             "xhttpSettings": xhttp_settings_obj,
+            "sockopt": {
+                "trustedXForwardedFor": ["127.0.0.1"],
+            },
         },
         separators=(",", ":"),
     )
