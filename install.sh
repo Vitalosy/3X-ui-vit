@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-VIT_VERSION="${VIT_VERSION:-v2.11.0}"
+VIT_VERSION="${VIT_VERSION:-v2.12.0}"
 VIT_REF="${VIT_REF:-main}"
 VIT_REPO="Vitalosy/3X-ui-vit"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -184,6 +184,12 @@ run_full_install() {
     ENABLE_WARP="n"
     prompt_yn "$(t 'Enable Cloudflare WARP outbound for YouTube (geosite:youtube -> warp)?' 'Включить Cloudflare WARP для YouTube (geosite:youtube -> warp)?')" "n" && ENABLE_WARP="y"
 
+    ENABLE_XHTTP_VLESSENC="n"
+    prompt_yn "$(t 'Enable post-quantum VLESS Encryption (ML-KEM-768) on main XHTTP?' 'Включить постквантовое шифрование VLESS (ML-KEM-768) на основном XHTTP?')" "n" && ENABLE_XHTTP_VLESSENC="y"
+
+    HAPP_ALWAYS_HWID="n"
+    prompt_yn "$(t 'Enable HWID device binding in Happ subscriptions (subHappAlwaysHwid)?' 'Включить привязку устройств по HWID в подписках Happ (subHappAlwaysHwid)?')" "n" && HAPP_ALWAYS_HWID="y"
+
     ENABLE_SWAP="n"
     prompt_yn "$(t 'Create 2 GB swap file if missing (good for small VPS)?' 'Создать swap-файл 2 ГБ, если его нет (для небольших VPS)?')" "n" && ENABLE_SWAP="y"
 
@@ -235,8 +241,8 @@ run_full_install() {
     export REALITY_FLOW XHTTP_MODE HY2_PASSWORD HY2_OBFS_PASSWORD
     export ENABLE_HYSTERIA2 ENABLE_AMNEZIAWG AWG_PORT
     export ENABLE_SELECTEL_CDN CDN_ORIGIN_DOMAIN CDN_DOMAIN CDN_XHTTP_PORT CDN_ADAPTER_PORT
-    export XHTTP_XMUX="y" BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS BLOCK_RU_OUTBOUND ENABLE_WARP
-    export SUB_TITLE="VPN" ENABLE_HAPP_ROUTING="y" ENABLE_INCY_ROUTING="y"
+    export XHTTP_XMUX="y" ENABLE_XHTTP_VLESSENC BLOCK_BITTORRENT="y" BLOCK_PRIVATE="y" BLOCK_ADS BLOCK_RU_OUTBOUND ENABLE_WARP
+    export SUB_TITLE="VPN" ENABLE_HAPP_ROUTING="y" HAPP_ALWAYS_HWID ENABLE_INCY_ROUTING="y"
 
     deploy_cover_sites
     configure_nginx_base
@@ -294,6 +300,8 @@ print(json.dumps({
     "diag_path": "${DIAG_PATH}",
     "reality_flow": "${REALITY_FLOW}",
     "xhttp_mode": "${XHTTP_MODE}",
+    "xhttp_vlessenc": "${ENABLE_XHTTP_VLESSENC}" == "y",
+    "happ_always_hwid": "${HAPP_ALWAYS_HWID}" == "y",
     "hysteria2": "${ENABLE_HYSTERIA2}" == "y",
     "hysteria2_obfs": "${ENABLE_HY2_OBFS}" == "y",
     "hysteria2_port_hopping": "${ENABLE_HY2_PORT_HOPPING}" == "y",

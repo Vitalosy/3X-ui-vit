@@ -401,6 +401,67 @@ class TestProvisionXui(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_xhttp_vlessenc_and_happ_hwid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "x-ui.db"
+            conn = sqlite3.connect(db)
+            try:
+                with conn:
+                    conn.execute("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, value TEXT)")
+                    conn.execute(
+                        """CREATE TABLE inbounds (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            user_id INTEGER, up INTEGER, down INTEGER, total INTEGER,
+                            remark TEXT, enable INTEGER, expiry_time INTEGER,
+                            listen TEXT, port INTEGER, protocol TEXT,
+                            settings TEXT, stream_settings TEXT, tag TEXT, sniffing TEXT
+                        )"""
+                    )
+            finally:
+                conn.close()
+
+            orig_gen = provision_xui.generate_x25519
+            orig_enc = provision_xui.generate_vlessenc
+            provision_xui.generate_x25519 = lambda _bin: ("mockPrivKey123", "mockPubKey456")
+            provision_xui.generate_vlessenc = lambda _bin: (
+                "mlkem768x25519plus.native.decTEST",
+                "mlkem768x25519plus.native.encTEST",
+            )
+            try:
+                res = provision_xui.provision(
+                    {
+                        "db_path": str(db),
+                        "xray_bin": "/bin/true",
+                        "panel_domain": "panel.example.com",
+                        "reality_domain": "edge.example.com",
+                        "panel_port": 25001,
+                        "panel_path": "secretpanel",
+                        "sub_port": 25002,
+                        "sub_path": "secretsub",
+                        "reality_port": 25003,
+                        "reality_cover_port": 25004,
+                        "xhttp_port": 25005,
+                        "xhttp_path": "secretxhttp",
+                        "enable_xhttp_vlessenc": True,
+                        "happ_always_hwid": True,
+                    }
+                )
+            finally:
+                provision_xui.generate_x25519 = orig_gen
+                provision_xui.generate_vlessenc = orig_enc
+
+            self.assertIn("encryption=mlkem768x25519plus.native.encTEST", res["vless_xhttp_uri"])
+            conn = sqlite3.connect(db)
+            try:
+                settings_map = dict(conn.execute("SELECT key, value FROM settings").fetchall())
+                self.assertEqual(settings_map["subHappAlwaysHwid"], "true")
+                xhttp_settings = json.loads(
+                    conn.execute("SELECT settings FROM inbounds WHERE tag = 'vit-vless-xhttp'").fetchone()[0]
+                )
+                self.assertEqual(xhttp_settings["decryption"], "mlkem768x25519plus.native.decTEST")
+            finally:
+                conn.close()
+
 
 class TestShellScripts(unittest.TestCase):
     def test_bash_syntax_and_lf_line_endings(self) -> None:

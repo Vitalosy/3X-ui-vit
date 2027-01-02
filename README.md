@@ -13,10 +13,10 @@
 * **Nginx SNI-маршрутизатор (TCP 443):** единый порт 443 с `ssl_preread`, разделяющий трафик между REALITY, панелью 3x-ui, подписками, XHTTP и сайтами-заглушками без двойного TLS.
 * **3x-ui + Xray-core (`MHSanaei/3x-ui`):** загрузка официального релиза с проверкой SHA-256, автоматическое создание **4 нативных inbound-ов прямо внутри панели 3x-ui**:
   * **VLESS REALITY** (`xtls-rprx-vision` или опционально `xtls-rprx-vision-udp443`);
-  * **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI);
+  * **VLESS XHTTP** (`xPaddingBytes: "100-1000"`, `xmux`, опциональный режим `packet-up` для мобильного DPI, опциональное постквантовое **`VLESS Encryption` (`ML-KEM-768`)**);
   * **Hysteria 2** (UDP `443`, нативно внутри Xray с TLS Let's Encrypt и `masquerade`; при включении **Salamander** используется отдельный сервис `vit-hysteria2`);
   * **AmneziaWG 3.1** (UDP `51820`, встроенный `amneziawg-go` + gVisor прямо внутри `3x-ui`, с `HeaderProtectionKey`, `s1–s4`, `h1–h4`, `i1` — скачать клиентский `.conf` можно прямо из панели);
-  * плюс **готовые настройки подписки для Happ и INCY** из коробки: заголовок **`VPN`**, отображение `email`/имени клиента, автообновление раз в `12 ч`, `subHappAutoConnect`, `subHappExcludeApns` (push на iOS), `subHappNotificationExpire` и встроенная маршрутизация **`RoscomVPN DEFAULT`** (`hydraponique/roscomvpn-routing`) для **Happ** и **INCY**;
+  * плюс **готовые настройки подписки для Happ и INCY** из коробки: заголовок **`VPN`**, отображение `email`/имени клиента, автообновление раз в `12 ч`, `subHappAutoConnect`, `subHappExcludeApns` (push на iOS), `subHappNotificationExpire`, опциональная привязка устройств по **`HWID`** (`subHappAlwaysHwid`) и встроенная маршрутизация **`RoscomVPN DEFAULT`** (`hydraponique/roscomvpn-routing`) для **Happ** и **INCY**;
   * плюс **автонастройка серверной маршрутизации** (`xrayTemplateConfig`): блокировка **BitTorrent** (защита от DMCA), **`geoip:private`** (защита локальной сети и metadata cloud), опциональная блокировка рекламы **`geosite:category-ads-all`**, опциональная защита от случайного выхода в РФ (`geosite:category-gov-ru`, `geoip:ru`) и опциональный **Cloudflare WARP для YouTube** (`geosite:youtube → warp`).
 * **AdGuard Home (опционально):** проверка по `checksums.txt`, привязка веб-интерфейса на `127.0.0.1` за секретным путём Nginx, поддержка **DNS-over-HTTPS (`/dns-query`)** и **DNS-over-TLS (`853/tcp`)**.
 * **Два собственных статических сайта-заглушки (EN, без внешних зависимостей):**
@@ -85,8 +85,10 @@ sudo ./install.sh
 15. **`Включить блокировку рекламы в маршрутизации Xray (geosite:category-ads-all)? [Y/n]:`** → **`Enter`** (да, сразу добавит правило блокировки рекламы в `3x-ui`).
 16. **`Блокировать случайный выход с зарубежного VPS в РФ/госсайты (geosite:category-gov-ru, geoip:ru)? [y/N]:`** → **`Enter`** (нет) или **`y`**, чтобы зарубежный сервер не светил запросами к российским госсайтам, если на клиенте не включён роутинг.
 17. **`Включить Cloudflare WARP для YouTube (geosite:youtube -> warp)? [y/N]:`** → **`Enter`** (нет) или **`y`** (автоматически зарегистрирует бесплатный профиль Cloudflare WARP, добавит outbound `warp` и правило для `geosite:youtube`).
-18. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
-19. **`Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
+18. **`Включить постквантовое шифрование VLESS (ML-KEM-768) на основном XHTTP? [y/N]:`** → **`Enter`** (нет, совместимость со всеми клиентами) или **`y`** (включит `mlkem768x25519plus` на основном `VLESS XHTTP`).
+19. **`Включить привязку устройств по HWID в подписках Happ (subHappAlwaysHwid)? [y/N]:`** → **`Enter`** (нет) или **`y`** (передача `HWID` в подписках Happ для ограничения числа реальных устройств).
+20. **`Создать swap-файл 2 ГБ, если его нет (для небольших VPS)? [y/N]:`** → **`Enter`** (нет) или **`y`** на VPS с 1 ГБ ОЗУ.
+21. **`Включить VPS Security (UFW + Fail2ban + BBR + ребут по понедельникам в 04:00)? [Y/n]:`** → **`Enter`** (да).
 
 ### Итог установки
 Через 2–5 минут скрипт сам выпустит SSL-сертификаты, проверит и установит бинарники по SHA-256, включит TCP BBR, настроит Nginx, Xray (с автоблокировкой BitTorrent, `xPaddingBytes` и `xmux` для XHTTP), Hysteria2 (`sniGuard: dns-san`), UFW, Fail2ban и таймер еженедельной перезагрузки. Все готовые доступы и ссылки для подключения (`Panel URL`, логин/пароль, `Subscription`, `vless://` REALITY, `vless://` XHTTP, `hysteria2://`) выведутся на экран и сохранятся в `/root/vit-xui-credentials.txt` (`chmod 600`).
@@ -174,6 +176,11 @@ sudo ./install.sh status            # Проверить состояние се
 
 ### Полезные настройки после установки (в панели 3x-ui)
 * **Cloudflare CDN (резервный канал):** если нужно скрыть IP VPS за «оранжевым облаком», добавьте отдельный inbound (WS / XHTTP / gRPC + TLS) на одном из HTTPS-портов Cloudflare (`2053`, `2083`, `2087`, `2096`, `8443`).
+* **Точечный выход через внешний `SOCKS5`-прокси** (например, для отдельной страны/доменной зоны или YouTube без рекламы):
+  1. В панели `3x-ui` откройте **Настройки Xray → Outbounds → Добавить**.
+  2. Выберите протокол **`socks`**, задайте **Tag** (например, `ext-proxy`), укажите адрес, порт, логин и пароль прокси.
+  3. Перейдите в **Маршрутизация → Добавить правило**: укажите **Domain** (например, `domain:uz` или `geosite:youtube`) и **Outbound Tag:** `ext-proxy`.
+  4. Нажмите **Сохранить → Перезапустить Xray** — остальной трафик продолжит идти напрямую через ваш основной VPS.
 * **Встроенный WARP (анти-капча для ChatGPT / Google / Netflix):** *Xray Configs → Basics → WARP → Create*, затем направьте нужные `geosite:*` в outbound `warp`.
 * **Автобэкап в Telegram-бота (рекомендуется):**
   1. Создайте бота в **`@BotFather`** (`/newbot`) и скопируйте **API Token**.

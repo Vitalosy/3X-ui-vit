@@ -484,6 +484,7 @@ def provision(cfg: dict) -> dict:
     if xhttp_mode not in ("auto", "packet-up", "stream-up", "stream-one"):
         raise ValueError(f"Unsupported xhttp_mode: {xhttp_mode!r}")
     xhttp_xmux = bool(cfg.get("xhttp_xmux", True))
+    enable_xhttp_vlessenc = bool(cfg.get("enable_xhttp_vlessenc", False))
     block_bittorrent = bool(cfg.get("block_bittorrent", True))
     block_private = bool(cfg.get("block_private", True))
     block_ads = bool(cfg.get("block_ads", False))
@@ -492,6 +493,7 @@ def provision(cfg: dict) -> dict:
     warp_domains = cfg.get("warp_domains") or ["geosite:youtube"]
     sub_title = cfg.get("sub_title", "VPN")
     enable_happ_routing = bool(cfg.get("enable_happ_routing", False))
+    happ_always_hwid = bool(cfg.get("happ_always_hwid", False))
     happ_routing_deeplink = cfg.get("happ_routing_deeplink", "")
     if enable_happ_routing and not happ_routing_deeplink:
         happ_routing_deeplink = fetch_roscomvpn_deeplink("HAPP")
@@ -575,6 +577,11 @@ def provision(cfg: dict) -> dict:
         separators=(",", ":"),
     )
 
+    xhttp_dec_key = "none"
+    xhttp_enc_key = ""
+    if enable_xhttp_vlessenc:
+        xhttp_dec_key, xhttp_enc_key = generate_vlessenc(xray_bin)
+
     xhttp_settings_json = json.dumps(
         {
             "clients": [
@@ -590,7 +597,7 @@ def provision(cfg: dict) -> dict:
                     "reset": 0,
                 }
             ],
-            "decryption": "none",
+            "decryption": xhttp_dec_key,
             "fallbacks": [],
         },
         separators=(",", ":"),
@@ -774,6 +781,8 @@ def provision(cfg: dict) -> dict:
                 "subHappExcludeApns": "true",
                 "subHappPingType": "proxy",
             }
+            if happ_always_hwid:
+                settings_map["subHappAlwaysHwid"] = "true"
             if enable_happ_routing and happ_routing_deeplink:
                 settings_map["subEnableRouting"] = "true"
                 settings_map["subRoutingRules"] = happ_routing_deeplink
@@ -928,17 +937,18 @@ def provision(cfg: dict) -> dict:
             "flow": reality_flow,
         }
     )
-    xhttp_q = urllib.parse.urlencode(
-        {
-            "type": "xhttp",
-            "security": "tls",
-            "sni": panel_domain,
-            "host": panel_domain,
-            "path": f"/{xhttp_path}",
-            "mode": xhttp_mode,
-            "fp": "chrome",
-        }
-    )
+    xhttp_params = {
+        "type": "xhttp",
+        "security": "tls",
+        "sni": panel_domain,
+        "host": panel_domain,
+        "path": f"/{xhttp_path}",
+        "mode": xhttp_mode,
+        "fp": "chrome",
+    }
+    if xhttp_enc_key:
+        xhttp_params["encryption"] = xhttp_enc_key
+    xhttp_q = urllib.parse.urlencode(xhttp_params)
 
     out = {
         "sub_id": sub_id,
